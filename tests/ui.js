@@ -147,6 +147,34 @@ try {
       p.once("dialog", (d) => d.accept(code));
       await click("advance:1002");
       await check("Collected");
+      await click("close");
+      await p.route("**/api/status", (r) =>
+        r.fulfill({ json: { channel: "food" } }),
+      );
+      await p.route("**/api/read", (r) => {
+        const op = r.request().postDataJSON().op;
+        return r.fulfill({
+          json:
+            op === "addresses"
+              ? { rows: [{ name: "Home · 1", id: "test-id" }] }
+              : op === "cart"
+                ? { rows: [], to_pay: "₹123" }
+                : { rows: [{ name: "Mock bowl", detail: "Sample kitchen" }] },
+        });
+      });
+      await p.goto("http://localhost:3197");
+      await click("connect");
+      await click("lookup:menu");
+      await check("Mock bowl");
+      await click("lookup:addresses");
+      await check("Street addresses are hidden");
+      await p.locator("#address").selectOption("test-id");
+      await click("lookup:cart");
+      await check("Live payable ₹123");
+      await click("close");
+      assert(
+        !(await p.evaluate(() => localStorage.campus.includes("test-id"))),
+      );
       assert.deepEqual(errors, []);
       await p.close();
       console.log("Passed", width);

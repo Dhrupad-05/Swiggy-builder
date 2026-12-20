@@ -25,3 +25,41 @@ test("MCP read-only boundary and structured data", async () => {
   assert.throws(() => operation("place_food_order", "a"));
   assert.throws(() => operation("cart", ""));
 });
+import { project } from "../mcp.js";
+test("Address lines and payment details remain outside the view", () => {
+  assert.deepEqual(
+    project("addresses", {
+      data: {
+        addresses: [
+          { addressLine: "secret", id: "ab", addressCategory: "Home" },
+        ],
+      },
+    }).rows,
+    [{ id: "ab", name: "Home · 1" }],
+  );
+  const result = project("cart", {
+    success: true,
+    data: { data: { pricing: { to_pay: 333 }, paymentOptions: "secret" } },
+  });
+  assert.equal(result.to_pay, 333);
+  assert(!JSON.stringify(result).includes("secret"));
+  assert.throws(() => project("food", { success: false }));
+});
+test("Read-only area search and saved address search", () => {
+  assert.equal(operation("menu", "dal")[1].latitude, 20.353);
+  assert.deepEqual(operation("menu", "dal", "A")[1], {
+    query: "dal",
+    addressId: "A",
+  });
+  assert.equal(
+    project("dineout", {
+      data: {
+        restaurants: [
+          { name: "Kitchen", offers: [{ offerTitle: "Lunch deal" }] },
+        ],
+      },
+    }).rows[0].detail,
+    "Lunch deal",
+  );
+  assert.ok(project("food", ["opaque"]).unrecognised);
+});

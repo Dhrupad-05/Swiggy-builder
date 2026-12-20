@@ -245,7 +245,10 @@ Object.assign(buttons, {
   },
 });
 dialog.onclose = () => {
-  if (!dialog.open) modal = null;
+  if (!dialog.open) {
+    modal = null;
+    dialog.replaceChildren();
+  }
 };
 document.onclick = (e) => {
   let a = e.target.closest("[data-do]")?.dataset.do;
@@ -954,11 +957,11 @@ buttons.connect = async () => {
             (channel === "food"
               ? btn("Restaurants", "lookup:food") +
                 btn("My addresses", "lookup:addresses") +
-                '<label>Saved address ID<input id="address"></label>' +
+                '<label>Location<select id="address"><option value="">KIIT area · browse only</option></select></label>' +
                 btn("Search dishes", "lookup:menu") +
                 btn("Read existing cart", "lookup:cart")
               : btn("Find restaurants", "lookup:dineout")) +
-            '<pre id="live"></pre>'
+            '<section id="live" aria-live="polite">Live read-only mode · select a saved address for your cart.</section>'
           : '<a href="/api/connect">Connect Food</a> · <a href="/api/connect?channel=dineout">Connect Dineout</a>') +
       (location.search === "?failed"
         ? '<p class="warn">Sign-in incomplete. Demo mode remains available.</p>'
@@ -971,23 +974,69 @@ buttons.lookup = async (op) => {
     q: $("#query").value,
     addressId: $("#address")?.value.trim(),
   });
-  await Promise.resolve();
   const target = $("#live");
+  if (op === "cart" && !$("#address").value) {
+    target.textContent = "Use My addresses and select an address first.";
+    return;
+  }
+  const pending = dialog.querySelectorAll('[data-do^="lookup:"]');
+  pending.forEach((b) => (b.disabled = true));
   target.textContent = "Looking up…";
   try {
-    const result = await fetch("/api/read", {
+    const response = await fetch("/api/read", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
+      signal: AbortSignal.timeout(25000),
     });
-    const data = await result.json();
+    const data = await response.json();
+    if (!target.isConnected || !dialog.open) return;
+    if (!response.ok) {
+      target.textContent = data.error || "Lookup unavailable";
+      return;
+    }
+    if (data.unrecognised) {
+      target.textContent = "Unsupported response. No live figures shown.";
+      return;
+    }
+    if (op === "addresses") {
+      const dropdown = $("#address");
+      dropdown.length = 1;
+      for (const row of data.rows)
+        if (row.id) dropdown.add(new Option(row.name, row.id));
+      target.textContent =
+        dropdown.length > 1
+          ? "Choose a saved location above. Street addresses are hidden."
+          : "No saved locations available.";
+      return;
+    }
     const amount = M.payable(data);
     target.textContent =
-      (op === "cart" && amount !== null
-        ? "Live payable ₹" + amount + " · " + balance({ total: amount }) + "\n"
-        : "") + JSON.stringify(data, null, 2);
+      op === "cart"
+        ? amount === null
+          ? "Payable units unclear. Check the Swiggy app."
+          : "Live payable ₹" + amount + " · " + balance({ total: amount })
+        : op === "dineout"
+          ? "Live listings · acceptance unconfirmed"
+          : "Live results · demo prices do not apply";
+    if (!data.rows.length)
+      target.append(document.createTextNode(" No items returned."));
+    for (const row of data.rows) {
+      const line = document.createElement("p"),
+        name = document.createElement("b");
+      name.textContent = row.name;
+      line.append(
+        name,
+        document.createElement("br"),
+        document.createTextNode(row.detail || ""),
+      );
+      target.append(line);
+    }
   } catch {
-    target.textContent = "Service unavailable";
+    target.textContent =
+      "Live service unavailable. Demo mode is still available.";
+  } finally {
+    pending.forEach((b) => (b.disabled = false));
   }
 };
 if (["?linked", "?failed"].includes(location.search)) buttons.connect();

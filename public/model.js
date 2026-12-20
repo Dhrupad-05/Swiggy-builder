@@ -208,9 +208,13 @@ export function payable(data) {
   if (Array.isArray(data))
     return data.map(payable).find((n) => n !== null) ?? null;
   const v = data?.to_pay ?? data?.cart?.to_pay ?? data?.data?.to_pay;
-  if (typeof v === "string" && /^₹\s*[0-9,]+(\.\d{1,2})?$/.test(v))
+  if (
+    typeof v === "string" &&
+    /^₹\s*(?:\d+|\d{1,3}(?:,\d{2})*,\d{3})(\.\d{1,2})?$/.test(v)
+  )
     return Number(v.replace(/[₹,\s]/g, ""));
-  if (v?.currency === "INR" && typeof v.rupees === "number") return v.rupees;
+  if (v?.currency === "INR" && Number.isFinite(v.rupees) && v.rupees >= 0)
+    return v.rupees;
   return null;
 }
 export function suggested(list, peak, menuText) {
