@@ -94,6 +94,10 @@ try {
       await click("lock");
       await click("cart");
       await check("₹15 over budget");
+      await check("Replace cart with");
+      await p.locator('dialog [data-do="offer"]').first().click();
+      await check("₹5 remaining");
+      await p.locator('dialog [data-do="offer"]').first().click();
       assert(await p.locator("[data-do=order]").isDisabled());
       await click("close");
       await click("lock");

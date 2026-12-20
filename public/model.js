@@ -228,3 +228,22 @@ export function findFood(query, kitchen, order, price) {
   if (order === "Lowest total") list.sort((a, b) => price(a) - price(b));
   return list;
 }
+export function rescue(s, veg) {
+  const base = bill(s.cart, s.offer, s.pool).total;
+  if (!s.lock || base <= s.limit) return [];
+  const coupon = bill(s.cart, true, s.pool).total;
+  const fixes = [];
+  if (!s.offer && coupon <= s.limit)
+    fixes.push({ label: "Apply CAMPUS20", act: "offer", total: coupon });
+  const onlyVeg = veg || Object.keys(s.cart).every((k) => menu[k].veg);
+  const choices = menu
+    .filter((d) => (!onlyVeg || d.veg) && !gate(s, d.eta).reason)
+    .map((d) => ({
+      label: "Replace cart with " + d.name,
+      act: "replace:" + d.id,
+      total: bill({ [d.id]: 1 }, s.offer, s.pool).total,
+    }))
+    .filter((x) => x.total <= s.limit)
+    .sort((a, b) => a.total - b.total);
+  return fixes.concat(choices.slice(0, 2));
+}

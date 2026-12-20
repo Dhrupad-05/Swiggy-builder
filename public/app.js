@@ -621,6 +621,15 @@ views[3] = () =>
   "<h2>BudgetLock</h2>Set a ceiling for food, delivery, packaging, platform fees and sample GST. Single-item estimates include current pickup and coupon settings." +
   panel(
     budget() +
+      (s.lock
+        ? "<p>" +
+          M.menu.filter((d) => one(d) <= s.limit).length +
+          " of " +
+          M.menu.length +
+          " single portions within ₹" +
+          s.limit +
+          " before other filters</p>"
+        : "") +
       "<p>Cart · ₹" +
       cost(s.cart).total +
       " · " +
@@ -632,7 +641,16 @@ const balance = (b) =>
   b.total <= s.limit
     ? "₹" + (s.limit - b.total) + " remaining"
     : "₹" + M.over(b.total, s.limit) + " over budget";
+const recover = () => {
+  const fixes = M.rescue(s, veg);
+  return fixes.length
+    ? "<section><b>Within budget</b><p>Replacements contain one portion and pass the pickup check.</p>" +
+        fixes.map((x) => btn(x.label + " · ₹" + x.total, x.act)).join(" ") +
+        "</section>"
+    : "";
+};
 extra = (b) =>
+  recover() +
   "<p>" +
   btn(s.lock ? "Locked · " + balance(b) : "Set a budget", "page:3") +
   "</p>" +

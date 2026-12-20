@@ -97,3 +97,17 @@ test("Shared capacity is scoped to pickup day, time and zone", () => {
   assert.equal(m.gate({ ...s, day: "Sat" }, 20).free, 1);
   assert.ok(m.gate({ ...s, delay: "30" }, 20).reason);
 });
+test("Budget repairs preserve vegetarian meals, check curfew and respect equality", () => {
+  const s = {
+    cart: { 4: 1 },
+    limit: 345,
+    lock: true,
+    now: "20:25",
+    curfew: "21:00",
+    walk: 6,
+  };
+  const fixes = m.rescue(s, false);
+  assert.equal(fixes[0].total, 345);
+  assert.ok(fixes.slice(1).every((x) => m.menu[x.act.split(":")[1]].veg));
+  assert.deepEqual(m.rescue({ ...s, limit: 10 }, false), []);
+});
