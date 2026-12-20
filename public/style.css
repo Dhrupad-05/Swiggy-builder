@@ -480,3 +480,11 @@ footer {
     margin-bottom: 12px;
   }
 }
+/* Keep the current sort visible in the horizontally scrolling kitchen filters. */
+.bar > label,
+.bar > button {
+  flex: 0 0 auto;
+}
+.bar select {
+  width: 135px;
+}

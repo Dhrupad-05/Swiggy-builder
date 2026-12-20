@@ -34,6 +34,11 @@ try {
           ),
         );
       };
+      assert(
+        await p
+          .locator("[data-key=sortFood]")
+          .evaluate((el) => el.clientWidth >= 120),
+      );
       if (process.env.SNAP)
         await p.screenshot({ path: "/tmp/campus" + width + ".png" });
       await p.locator("input[type=search]").fill("pizza");
