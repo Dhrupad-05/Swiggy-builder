@@ -1,0 +1,16 @@
+# User and operator workflows
+
+## Daily meal
+Select hostel, weekday and meal. Edit the sample menu, then choose Add a side or Replace it. The shortlist uses the vote, dietary filter, protein or cost order and the demand estimate. Click Find on Swiggy for a separate read-only lookup. Food cards add to the local demo basket. Switching kitchens requires confirmation.
+
+## Forecast and fulfilment
+Expand the forecast. Enter one aggregate observation for a completed comparable week and add it once. Compare the chart and batch estimate. A peak suggests shared delivery. Select shared pickup explicitly. Use GateSync to choose the demo time and cutoff. Open the university desk to change available slots or approve the hub. If a trip is infeasible choose an earlier time, direct delivery or an authorised gate.
+
+## Checkout
+Set the maximum amount on BudgetLock and enable the lock. Check the full cart for the final amount. Change the quantity or toggle CAMPUS20. Fix every price or pickup blocker before placing the local order. Advance the delivery and enter its demo code. The collection code is visible for simulation and is not a security credential.
+
+## Event
+Enter diet counts, venue, budget, order time and delivery deadline. Compare eligible kitchens. Request a quote, review the backup and invoice summary, accept or cancel. Simulate delivery to unlock rating submission. Only delivered demo events update the seven ratings.
+
+## Dineout
+Check the eligible spend and terms. Request a response, then use the merchant simulator to accept or decline. Changing any term clears acknowledgement. Only confirmed visits can record whether the offer was honoured. No restaurant is contacted.

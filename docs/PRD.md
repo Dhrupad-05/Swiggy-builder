@@ -1,0 +1,18 @@
+# Product requirements
+## Hypothesis
+A KIIT resident reports unusual demand for outside food at Thursday lunch, Thursday dinner and Saturday lunch. Test whether students who keep part of their mess meal will pay for a side within budget and collect it on time. The observation is from one resident. No campus-wide order counts have been established.
+
+## Acceptance criteria
+| Module | Student or operator outcome | Evidence in the demo |
+|---|---|---|
+| 0 Food | Search kitchens and dishes, filter vegetarian items, change quantity, see costs, simulate checkout | Confirm switching kitchens. Persist recent orders and status |
+| 1 Mess+ | Pick a hostel and meal, edit the menu, vote, choose a side or replacement and compare protein value | Slot forecast, peak suggestion, adjustable observations, sample protein and cost |
+| 2 GateSync | Identify feasible pickup and when to leave | Deny unsafe times, exhausted shared slots and unauthorised hub use. Simulate collection by code |
+| 3 BudgetLock | Stay under a chosen final total | Reprice on changes and block over-limit checkout. Show cheaper options and coupon effect |
+| 4 Catering | Request a bulk quote within capacity and budget | Diet counts, deadline, backup, demo invoice and seven post-delivery scores |
+| 5 Dineout | Understand conditions and confirm acceptance | Separate eligibility from merchant reply and actual redemption feedback |
+
+Primary metric is incremental completed food orders per eligible resident per target meal. Monitor contribution, missed pickups, cancellations, partner waiting and full-meal substitution. Expansion modules have separate metrics for completed event orders and honoured eligible offers.
+
+## Boundaries
+Food and dining only. The prototype does not confer university access, guarantee restaurant discounts, issue tax invoices or charge accounts. Ratings and nutrition are sample inputs. No automated diet or health claims. Full dispatch, restaurant inventory, signed passes, calibrated forecasts and production ordering need partner systems and approval.
