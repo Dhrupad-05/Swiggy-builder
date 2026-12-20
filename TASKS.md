@@ -15,6 +15,6 @@ Remote verification follows the release commit. Authenticated Swiggy data and ca
 ## Full-stack iteration
 - [x] Audit browser state, API, MCP, tests and model assumptions
 - [x] Account sessions, storage and server-checked ordering
-- [ ] Menu contribution, OCR review and demand training
-- [ ] GateSync, BudgetLock, catering and Dineout persistence
+- [x] Menu contribution, OCR review and demand training
+- [x] GateSync, BudgetLock, catering and Dineout persistence
 - [ ] Responsive UI, clean-install regression and private delivery

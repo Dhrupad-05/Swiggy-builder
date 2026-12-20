@@ -488,3 +488,73 @@ footer {
 .bar select {
   width: 135px;
 }
+/* Campus workspace */
+:root{--ink:#212829;--muted:#62686e;--soft:#f7f7f4;--stroke:#e6e6df;--orange:#d64c08}
+body{color:var(--ink);background:#fdfdfb}
+header{background:white;box-shadow:none}
+.top strong{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.top svg{margin-right:3px}
+nav{gap:18px}
+nav button{padding-inline:7px}
+nav button:last-child{margin-left:auto;color:var(--orange)}
+.account{max-width:150px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.hero{margin:24px 0 14px;background-image:linear-gradient(90deg,#142c27 0%,#15281ffe 19%,#18271ca1 48%,transparent 90%),url(6.jpg);background-color:#142c27;position:relative;border-radius:24px}
+.hero small{color:#ffd3a4}
+.hero h1{letter-spacing:-.055em}
+.hero .white{border:none;padding:12px 18px}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--stroke);border-radius:18px;padding:12px 4px;background:white}
+.quick button{border:none;border-radius:0;text-align:left;padding:4px 18px;border-left:1px solid var(--stroke)}
+.quick button:first-child{border:none}
+.quick b,.quick small{display:block}
+.quick small,.intro small,.training small{letter-spacing:.09em;font-size:11px;color:#9b420f;font-weight:800}
+.quick b{margin-top:4px;font-size:16px}
+#browse{margin-top:20px;margin-bottom:0}
+article{border:1px solid var(--stroke);background:white;padding:9px 9px 14px;border-radius:22px}
+article h3,article>.row,article>div:not(.photo),article>small{padding-inline:5px}
+article h3{letter-spacing:-.025em}
+main{min-height:68vh}
+.panel,.sheet,.training,.intro{background:white;border:1px solid var(--stroke);border-radius:18px;padding:22px;margin:16px 0}
+.intro{background:#fff2e7;border:0;margin:22px 0 6px;padding:26px 30px}
+.intro h2{margin:8px 0;font-size:32px}
+.intro p{margin:0}
+.columns{display:grid;grid-template-columns:1.4fr 1fr;gap:20px;align-items:start}
+.sheet h3:first-child{margin-top:0}
+.sheet,.columns>*{min-width:0}
+.training{background:#ecf6ee;border-color:#d5e9d7}
+.training h3{margin-top:8px}
+.training p:last-child{margin-bottom:0}
+.sheet textarea{font:inherit;font-size:16px;background:#fff;display:block;padding:12px;border:1px solid #d5d6d1;border-radius:10px;margin:8px 0;width:100%;resize:vertical;color:var(--ink)}
+.drop{display:block;background:var(--soft);padding:16px;border:1px dashed #b8b8ae;border-radius:12px;cursor:pointer}
+.drop input{padding:8px 0;border:none;background:transparent;font-size:13px}
+#preview{width:100%;max-height:225px;object-fit:contain}
+.check{display:flex;align-items:flex-start;gap:10px;margin:16px 0}
+.check input{width:16px;flex:none;accent-color:var(--orange);margin:2px 0}
+.entry{border-top:1px solid var(--stroke);margin-top:12px;padding:14px 0;overflow-wrap:anywhere}
+.entry p{margin:5px 0}
+.entry button{font-size:13px;margin-right:6px;padding:6px 12px}
+.archive{max-height:430px;overflow:auto}
+.muted{color:var(--muted)}
+.notice{background:#252923;color:white;border-radius:12px;padding:14px;position:fixed;bottom:25px;z-index:10;left:50%;transform:translateX(-50%);width:min(90vw,400px);text-align:center}
+dialog .notice{position:static;transform:none;width:auto}
+.busy button{cursor:progress}
+#formError{color:#9e3500}
+#login input{margin-bottom:15px}
+@media(max-width:900px){nav{gap:5px}.quick button{padding:6px 10px}.quick b{font-size:14px}.columns{grid-template-columns:1fr}.hero{background-size:cover}.top .loc{width:auto}}
+@media(max-width:660px){
+ .top{display:grid;grid-template-columns:1fr auto auto;gap:6px;padding:12px 0}
+ .spacer{display:none}.top .loc{grid-column:1/3;grid-row:2;font-size:12px}.connect{grid-row:2;grid-column:3}
+ .top strong{font-size:16px;gap:3px}.top svg{width:22px}.account{max-width:76px}
+ nav{grid-template-columns:repeat(4,1fr);gap:0}
+ nav button{font-size:12px;padding:8px 1px}nav button:last-child{margin:0}
+ .hero{margin-top:14px;padding:19px 15px}.hero h1{font-size:31px;margin:10px 0 15px}
+ .quick{grid-template-columns:1fr 1fr;gap:4px;padding:6px}
+ .quick button:nth-child(odd){border:none}
+ .quick b{font-size:13px}.quick small{font-size:10px}
+ .intro,.panel,.sheet,.training{padding:15px}
+ .intro h2{font-size:25px}
+ #browse h2{margin:6px 0}
+ article{padding:4px 4px 10px;border-radius:16px}
+ .grid{gap:12px 7px}
+ .sheet label{max-width:100%}
+ input[type=search]{width:100%}
+}

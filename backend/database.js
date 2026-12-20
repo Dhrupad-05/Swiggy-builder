@@ -11,6 +11,7 @@ export function open(file=process.env.CAMPUS_DB||'.data/campus.sqlite'){
  CREATE INDEX IF NOT EXISTS owned ON records(user,kind,id);
  CREATE TABLE IF NOT EXISTS menus(user INTEGER REFERENCES users ON DELETE CASCADE,hostel TEXT NOT NULL,date TEXT NOT NULL,meal TEXT NOT NULL,menu TEXT NOT NULL,count INTEGER CHECK(count BETWEEN 0 AND 10000),PRIMARY KEY(user,hostel,date,meal));
  CREATE TABLE IF NOT EXISTS carts(user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,body TEXT NOT NULL);
- PRAGMA user_version=1;`)
+ CREATE TABLE IF NOT EXISTS shared(user INTEGER,hostel TEXT,date TEXT,meal TEXT,PRIMARY KEY(user,hostel,date,meal),FOREIGN KEY(user,hostel,date,meal) REFERENCES menus ON DELETE CASCADE);
+ PRAGMA user_version=2;`)
  return db
 }

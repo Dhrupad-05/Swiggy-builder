@@ -50,6 +50,7 @@ test('Account lifecycle, database restart, OCR, labels and validated simulator',
  await a('menu',rows[0])
  assert.equal((await a('me')).entries.length,24)
  assert.equal((await b('me')).entries.length,0)
+ await a("menu",{...rows[0],shared:true});assert.deepEqual(Object.keys((await b("me")).sharedEntries[0]).sort(),["date","hostel","meal","menu"]);await a("menu",rows[0]);assert.equal((await b("me")).sharedEntries.length,0)
  const target={...fixture,date:'2025-02-01',count:null}
  assert.equal((await a('forecast',target)).n,24)
  await a('remove',rows[0]);assert.equal((await a('forecast',target)).n,23)

@@ -9,7 +9,7 @@ const db=open()
 const int=(min,max)=>z.number().int().min(min).max(max)
 const time=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const slot={hostel:z.enum(['KP 7','KP 5','QC 4']),meal:z.enum(['Lunch','Dinner'])}
-const menuSchema=z.object({...slot,date:z.iso.date(),menu:z.string().trim().min(3).max(600),count:int(0,10000).nullable()})
+const menuSchema=z.object({...slot,shared:z.boolean().default(false),date:z.iso.date(),menu:z.string().trim().min(3).max(600),count:int(0,10000).nullable()})
 const cart=z.record(z.string().regex(/^(?:[0-9]|1[01])$/),int(1,20))
 const uuid=z.string().uuid()
 const checkout=z.object({...slot,cart,day:z.enum(M.days),walk:int(1,60),zone:z.enum(['Main gate','Hostel hub']),now:time,curfew:time,pool:z.boolean(),permit:z.boolean(),slots:int(0,10),delay:z.union([z.literal(0),z.literal(15),z.literal(30)]),lock:z.boolean(),limit:int(1,100000),offer:z.boolean(),request:uuid})
@@ -35,12 +35,13 @@ function summary(user){
  const orders=records(user,'order')
  const reserved={}
  for(const o of orders)if(o.slot)reserved[o.slot]=(reserved[o.slot]||0)+1
- const menus=list(user)
+ const menus=db.prepare('SELECT hostel,date,meal,menu,count,shared.user IS NOT NULL AS shared FROM menus LEFT JOIN shared USING(user,hostel,date,meal) WHERE menus.user=? ORDER BY date DESC,meal').all(user).map(x=>({...x,shared:!!x.shared}))
+ const sharedEntries=db.prepare('SELECT DISTINCT hostel,date,meal,menu FROM menus JOIN shared USING(user,hostel,date,meal) WHERE menus.user<>? ORDER BY date DESC LIMIT 30').all(user)
  const reviews={},honour={}
  const events=records(user,'event')
  for(const e of events)if(e.ratings)(reviews[e.i]??=[]).push(e.ratings)
  for(const r of records(user,'visit'))if(r.outcome!=null)(honour[r.restaurant]??=[]).push(r.outcome)
- return {orders:orders.slice(0,6),reserved,entries:menus,reviews,honour,event:events.find(e=>e.stage<3)||null,
+ return {sharedEntries,orders:orders.slice(0,6),reserved,entries:menus,reviews,honour,event:events.find(e=>e.stage<3)||null,
  cart:JSON.parse(db.prepare('SELECT body FROM carts WHERE user=?').get(user)?.body||'{}')}
 }
 function action(user,op,input){
@@ -74,6 +75,7 @@ function action(user,op,input){
  const rows=list(user)
  if(rows.length>=300&&!rows.some(x=>x.hostel===hostel&&x.date===date&&x.meal===meal))fail(409,'Remove an older entry first.')
  db.prepare('INSERT OR REPLACE INTO menus VALUES (?,?,?,?,?,?)').run(user,hostel,date,meal,menu,count)
+ if(row.shared)db.prepare("INSERT INTO shared VALUES (?,?,?,?)").run(user,hostel,date,meal)
  break}
  case 'remove':{
  const {hostel,date,meal}=menuSchema.pick({hostel:true,date:true,meal:true}).parse(input)
