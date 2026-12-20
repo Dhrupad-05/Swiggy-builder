@@ -125,3 +125,18 @@ test("Catering quote reconciles at the 200 portion boundary", () => {
   assert.equal(m.quoteEvent({ ...s, v: 199 }, 0).discount, 0);
   assert.match(m.quoteText({ ...x, ...s }), /Total ₹17400/);
 });
+test("Offer decisions bind to the original terms and block duplicate logging", () => {
+  const s = {
+    restaurant: "Curry House",
+    week: "Weekday",
+    amount: 750,
+    visit: "18:30",
+    people: 4,
+    stacking: "No",
+    ack: "Confirmed",
+  };
+  s.ackKey = m.deal(s).key;
+  assert.ok(m.canRespond(s, "Recorded"));
+  assert.ok(!m.canRespond({ ...s, amount: 760 }, "Recorded"));
+  assert.ok(!m.canRespond({ ...s, ack: "Recorded" }, "Recorded"));
+});

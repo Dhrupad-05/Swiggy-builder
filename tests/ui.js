@@ -119,6 +119,15 @@ try {
       await click("ack:Confirmed");
       await click("outcome:1");
       await check("100% across");
+      await check("Visit logged once");
+      await click("newVisit");
+      await click("ack:Pending");
+      await click("ack:Unavailable");
+      await check("Offer declined");
+      await p.locator("[data-key=week]").selectOption("Weekend");
+      await check("Weekdays only");
+      await p.locator("[data-key=week]").selectOption("Weekday");
+      await check("Unverified");
       await click("connect");
       await check("Read-only lookups");
       await click("close");

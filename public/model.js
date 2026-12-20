@@ -268,3 +268,12 @@ export function quoteText(x) {
     "Backup · " + x.backup,
   ].join("\n");
 }
+export function canRespond(s, next) {
+  const d = deal(s);
+  if (d.reason) return false;
+  if (next === "Pending") return s.ack === "Unverified" || s.ackKey !== d.key;
+  if (s.ackKey !== d.key) return false;
+  return s.ack === "Pending"
+    ? ["Confirmed", "Unavailable"].includes(next)
+    : s.ack === "Confirmed" && next === "Recorded";
+}

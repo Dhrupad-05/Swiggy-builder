@@ -836,25 +836,35 @@ init({
   stacking: "No",
   ack: "Unverified",
   honour: {},
+  visitNo: 1,
+  ackKey: "",
 });
 hooks.push((k) => {
   if (
     ["restaurant", "week", "visit", "amount", "people", "stacking"].includes(k)
-  )
+  ) {
     s.ack = "Unverified";
+    s.ackKey = "";
+  }
 });
+buttons.newVisit = () => {
+  s.visitNo++;
+  s.ack = "Unverified";
+  s.ackKey = "";
+};
 buttons.ack = (v) => {
-  if (!M.deal(s).reason) s.ack = v;
+  if (!M.canRespond(s, v)) return;
+  if (v === "Pending") s.ackKey = M.deal(s).key;
+  s.ack = v;
 };
 buttons.outcome = (v) => {
-  if (s.ack === "Confirmed") {
-    (s.honour[s.restaurant] ??= []).push(+v);
-    s.ack = "Recorded";
-  }
+  if (!M.canRespond(s, "Recorded")) return;
+  (s.honour[s.restaurant] ??= []).push(+v);
+  s.ack = "Recorded";
 };
 views[5] = () => {
   const d = M.deal(s),
-    a = s.ack,
+    a = s.ackKey === d.key ? s.ack : "Unverified",
     h = s.honour[s.restaurant] || [];
   return (
     "<h2>Check a Dineout offer</h2><p>Sample merchant desk · responses and redemptions are simulated.</p>" +
@@ -872,6 +882,9 @@ views[5] = () => {
         field("Other offers", "stacking", ["No", "Yes"]) +
         "</div>",
     ) +
+    "<b>Demo visit #" +
+    s.visitNo +
+    "</b>" +
     panel(
       d.reason
         ? '<b class="warn">Conditional · ' + d.reason + "</b>"
@@ -881,18 +894,27 @@ views[5] = () => {
             d.save +
             "</h3><p>Eligible food after discount ₹" +
             (s.amount - d.save) +
-            " · restaurant acceptance required</p>" +
-            (a === "Pending"
-              ? "Merchant simulator " +
-                btn("Confirm offer", "ack:Confirmed", "primary") +
-                " " +
-                btn("Decline", "ack:Unavailable")
-              : a === "Confirmed"
-                ? "At billing, was it honoured? " +
-                  btn("Yes", "outcome:1") +
+            " · about ₹" +
+            Math.ceil((s.amount - d.save) / s.people) +
+            " each</p>" +
+            (a === "Recorded" || a === "Unavailable"
+              ? (a === "Unavailable"
+                  ? "<p>Offer declined. Budget for ₹" +
+                    s.amount +
+                    " before extras.</p>"
+                  : "<p>Visit logged once.</p>") +
+                btn("Start another visit", "newVisit")
+              : a === "Pending"
+                ? "Merchant simulator " +
+                  btn("Confirm offer", "ack:Confirmed", "primary") +
                   " " +
-                  btn("No", "outcome:0")
-                : btn("Request confirmation", "ack:Pending", "primary")),
+                  btn("Decline", "ack:Unavailable")
+                : a === "Confirmed"
+                  ? "At billing, was it honoured? " +
+                    btn("Yes", "outcome:1") +
+                    " " +
+                    btn("No", "outcome:0")
+                  : btn("Request confirmation", "ack:Pending", "primary")),
     ) +
     "Offer honour rate · " +
     (h.length
