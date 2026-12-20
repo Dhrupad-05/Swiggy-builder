@@ -4,3 +4,7 @@ node_modules/
 *.zip
 __pycache__/
 .artifacts/
+
+.data/
+*.sqlite*
+*.traineddata

@@ -1,3 +1,4 @@
+import {campus} from './backend/api.js'
 import { bridge } from "./mcp.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -9,6 +10,7 @@ createServer(async (req, res) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Cache-Control", "no-store");
   try {
+    if(url.pathname.startsWith("/campus/"))return await campus(req,res,url.pathname.slice(8));
     if (url.pathname.startsWith("/api/"))
       return await bridge(req, res, url, port);
     let file = url.pathname == "/" ? "index.html" : url.pathname.slice(1);

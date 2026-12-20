@@ -11,3 +11,10 @@ Run npm test and npm run test:ui (1280 and 390 px) at every gate. Check each lin
 - [x] Release Clean installation and documentation
 
 Remote verification follows the release commit. Authenticated Swiggy data and campus validation require external participation.
+
+## Full-stack iteration
+- [x] Audit browser state, API, MCP, tests and model assumptions
+- [x] Account sessions, storage and server-checked ordering
+- [ ] Menu contribution, OCR review and demand training
+- [ ] GateSync, BudgetLock, catering and Dineout persistence
+- [ ] Responsive UI, clean-install regression and private delivery

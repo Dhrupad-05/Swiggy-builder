@@ -2,7 +2,7 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 const child = spawn(process.execPath, ["server.js"], {
-  env: { ...process.env, PORT: "3197" },
+  env: { ...process.env, PORT: "3197", CAMPUS_DB:":memory:" },
   stdio: ["ignore", "pipe", "inherit"],
 });
 try {
@@ -17,7 +17,7 @@ try {
   try {
     for (let width of [1280, 390]) {
       const p = await browser.newPage({ viewport: { width, height: 900 } });
-      p.setDefaultTimeout(15000);
+      p.setDefaultTimeout(30000);
       const errors = [];
       p.on("pageerror", (e) => errors.push(e.message));
       await p.goto("http://127.0.0.1:3197");

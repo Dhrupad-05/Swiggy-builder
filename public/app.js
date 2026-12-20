@@ -1,3 +1,7 @@
+import {api,authentication,notice,weekday} from './client.js'
+let profile
+try{profile=await api('me')}catch{profile={name:null};notice('Campus server unavailable. Guest mode only.')}
+const user=profile.name
 function loadState() {
   try {
     return JSON.parse(localStorage.campus || "{}");
@@ -13,7 +17,7 @@ const state = {
   offer: false,
   orders: [],
   sortFood: "Featured",
-  ...loadState(),
+  ...(user?profile:loadState()),
 };
 const views = {},
   hooks = [],
@@ -167,9 +171,9 @@ function draw() {
     (x) => x.open,
   );
   const left = $("nav")?.scrollLeft || 0;
-  localStorage.campus = JSON.stringify(state);
+  if(!user)localStorage.campus = JSON.stringify(state);
   $("header").innerHTML =
-    `<div class="top"><strong>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn("Cart · " + sum(), "cart", "primary")}</div><nav>${tabs.map((t, i) => btn(t, "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
+    `<div class="top"><strong>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user?esc(user):"Sign in","account","account")}${btn("Cart · " + sum(), "cart", "primary")}</div><nav>${tabs.map((t, i) => btn(t, "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
   $("main").innerHTML = views[page]();
   $("nav").scrollLeft = left;
   document
@@ -250,14 +254,19 @@ dialog.onclose = () => {
     dialog.replaceChildren();
   }
 };
-document.onclick = (e) => {
+let sending=false;document.onclick = async (e) => {
   let a = e.target.closest("[data-do]")?.dataset.do;
   if (!a) return;
   let [k, v] = a.split(":");
   if (k === "lookup" || k === "connect" || k === "liveDish")
     return buttons[k](v);
-  buttons[k](v);
-  draw();
+  if(sending)return
+  try{
+  const job=buttons[k](v)
+  if(job?.then){sending=true;document.body.classList.add("busy");await job}
+  draw()
+  }catch(err){notice(err.message)}
+  finally{sending=false;document.body.classList.remove("busy")}
 };
 document.oninput = (e) => {
   if (e.target.type === "search") {
@@ -928,6 +937,60 @@ views[5] = () => {
       : "No recorded visits")
   );
 };
+let registering=false
+buttons.account=()=>{registering=false;show(()=>authentication(esc,user,false))}
+buttons.register=()=>{registering=true;show(()=>authentication(esc,user,true))}
+buttons.logout=async()=>{
+ await api('logout',{})
+ sessionStorage.removeItem('dish')
+ location.replace('/')
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='login')return
+ e.preventDefault()
+ const submit=e.target.querySelector('button')
+ submit.disabled=true
+ try{
+ await api(registering?'register':'login',Object.fromEntries(new FormData(e.target)))
+ location.replace('/')
+ }catch(err){notice(err.message);submit.disabled=false}
+})
+if(user){
+ const forServer=keys=>Object.fromEntries(keys.split(' ').map(k=>[k,s[k]]))
+ const sync=async(op,payload)=>Object.assign(s,await api(op,payload))
+ let requestId
+ async function create(op,fields){
+ const key=JSON.stringify([op,fields])
+ if(requestId?.key!==key)requestId={key,request:crypto.randomUUID()}
+ await sync(op,{...fields,request:requestId.request})
+ requestId=null
+ }
+ for(const k of ['add','minus','replace']){
+ const run=buttons[k]
+ buttons[k]=async i=>{
+ const before=s.cart
+ run(i)
+ if(s.cart!==before)try{await api('cart',{cart:s.cart})}catch(e){s.cart=before;throw e}
+ }
+ }
+ buttons.order=async()=>{
+ if(!sum()||block(cost(s.cart)))return
+ await create('order',forServer('cart day meal hostel walk zone now curfew pool permit slots delay lock limit offer'))
+ show(()=>'<h2>Demo order placed</h2>'+history())
+ }
+ buttons.advance=async id=>{
+ const o=s.orders.find(x=>x.id==id)
+ const code=o.status===1?prompt('Enter the demo pickup code'):undefined
+ if(code!==null)await sync('advance',{id:o.id,status:o.status,code})
+ }
+ buttons.reserve=async i=>{await create('event',{...forServer('v n fund start by venue'),i:+i});s.thanks=false}
+ const stage=extras=>sync('stage',{id:s.event.id,stage:s.event.stage,...extras})
+ buttons.event=()=>stage({})
+ buttons.cancel=()=>stage({cancel:true})
+ buttons.review=async()=>{await stage({ratings:M.metrics.map((_,i)=>s['rating'+i])});s.thanks=true}
+ buttons.outcome=async v=>{if(M.canRespond(s,'Recorded')){await create('visit',{...forServer('restaurant week visit amount people stacking ackKey ack'),outcome:+v});s.ack="Recorded"}}
+}
+
 const budgetTool = tool;
 tool = () => budgetTool() + btn("Swiggy MCP", "connect", "connect");
 let liveQuery = sessionStorage.dish || "paneer";
