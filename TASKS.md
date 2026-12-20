@@ -2,7 +2,7 @@
 Run npm test and npm run test:ui (1280 and 390 px) at every gate. Check each line after both pass. Next action is the first unchecked line.
 
 - [x] M0 Find, sort, inspect and recover a food cart
-- [ ] M1 Forecast provenance and backtesting
+- [x] M1 Forecast provenance and backtesting
 - [ ] M2 Per-slot reservations and handoff
 - [ ] M3 Explain price and recover a blocked cart
 - [ ] M4 Compare and export catering quotes

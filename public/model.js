@@ -63,7 +63,30 @@ export function forecast(day, meal, hostel, history) {
   const expected = Math.round(
     (base * 2 + samples.reduce((a, b) => a + b, 0)) / (2 + samples.length),
   );
-  return { expected, key, peak: expected >= 80, count: samples.length };
+  // Evaluate each week with only earlier observations, keeping the synthetic prior explicit.
+  let running = 2 * base,
+    error = 0,
+    naiveError = 0,
+    under = 0;
+  samples.forEach((value, i) => {
+    const prediction = Math.round(running / (2 + i));
+    if (i) {
+      error += Math.abs(value - prediction);
+      naiveError += Math.abs(value - samples[i - 1]);
+      under += Number(value > prediction);
+    }
+    running += value;
+  });
+  const n = samples.length - 1;
+  return {
+    expected,
+    key,
+    peak: expected >= 80,
+    count: samples.length,
+    base,
+    comparison:
+      n > 0 ? { mae: error / n, naive: naiveError / n, under, n } : null,
+  };
 }
 export const value = (d, total) => Math.round((1000 * d.protein) / total) / 10;
 export function minutes(t) {

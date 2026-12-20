@@ -57,6 +57,15 @@ try {
       await click("close");
       await click("page:1");
       await check("135 external");
+      await p.locator("summary").click();
+      await click("record");
+      await check("123 external");
+      await click("record");
+      await check("forecast 23.0 vs prior week 0.0");
+      await click("undoWeek");
+      await click("undoWeek");
+      await check("135 external");
+      await p.locator("summary").click();
       await click("vote:Replace it");
       await check("Chicken & naan");
       await click("vote:Add a side");

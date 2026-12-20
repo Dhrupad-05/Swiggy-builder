@@ -317,6 +317,28 @@ buttons.editMenu = () => {
   );
   if (v !== null) s.menus[predict().key] = v.trim().slice(0, 240);
 };
+buttons.undoWeek = () => s.history[predict().key]?.pop();
+function accuracy(f) {
+  const c = f.comparison;
+  return (
+    "<p>Sample baseline " +
+    f.base +
+    " · Entered counts (oldest first) " +
+    (s.history[f.key]?.join(" → ") || "none") +
+    "</p>" +
+    (c
+      ? "<p>Mean absolute error across " +
+        c.n +
+        " comparisons · forecast " +
+        c.mae.toFixed(1) +
+        " vs prior week " +
+        c.naive.toFixed(1) +
+        " orders. Underpredicted " +
+        c.under +
+        " times.</p>"
+      : "<p>Enter two or more comparable weeks to check prediction error.</p>")
+  );
+}
 buttons.record = () => {
   (s.history[predict().key] ??= []).push(s.observed);
 };
@@ -379,7 +401,7 @@ views[1] = () => {
     ) +
     '<div class="row wrap"><b>' +
     f.expected +
-    " expected orders · " +
+    " estimated orders (sample-based) · " +
     (f.peak ? "Shared pickup suggested" : "Direct pickup suggested") +
     "</b>" +
     btn(
@@ -429,7 +451,10 @@ views[1] = () => {
         f.count +
         " entered observations. Add completed weeks for this slot only." +
         number("Observed order count", "observed", 0) +
-        btn("Add week", "record"),
+        btn("Add week", "record") +
+        " " +
+        btn("Undo last week", "undoWeek", "", !f.count) +
+        accuracy(f),
     ) +
     '</details><div class="fields">' +
     field("Show", "mode", [

@@ -72,3 +72,12 @@ test("Food search handles crossed terms and fees", () => {
     "Egg curry",
   );
 });
+test("Slot backtest only predicts unseen weeks", () => {
+  const key = "KP 7/Thu/Dinner";
+  const f = m.forecast("Thu", "Dinner", "KP 7", { [key]: [105, 140] });
+  assert.deepEqual(f.comparison, { mae: 15, naive: 35, n: 1, under: 1 });
+  assert.equal(
+    m.forecast("Thu", "Lunch", "KP 7", { [key]: [105, 140] }).comparison,
+    null,
+  );
+});
