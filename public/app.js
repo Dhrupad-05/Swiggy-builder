@@ -82,4 +82,36 @@ views[2]=()=>'<h2>GateSync</h2>Plan collection with a 5-minute arrival buffer an
 extra=()=>panel(s.zone+' · '+(s.pool?'Shared':'Direct')+'<br>'+gateText(cartGate())+'<p>'+btn('Edit pickup','page:2')+'</p>')
 block=()=>cartGate().reason
 receipt=()=>{const g=cartGate();if(s.pool)s.slots--;return {pickup:s.zone+' · Leave '+g.leave+' · Collect '+g.arrival+' · Demo code '+Math.floor(1000+Math.random()*9000)}}
+tabs.push('BudgetLock')
+init({limit:350,lock:false})
+buttons.lock=()=>s.lock=!s.lock
+const gateAllow=allow,gateExtra=extra,gateBlock=block
+allow=d=>gateAllow(d)&&(!s.lock||one(d)<=s.limit)
+const quote=d=>'<div><b class="'+(s.lock&&one(d)>s.limit?'warn':'good')+'">₹'+one(d)+' all in</b> <small>· one portion</small></div>'
+info=d=>quote(d)+(page===1?nutrition(d):'')
+const budget=()=>'<div class="fields">'+number('Maximum payable (₹)','limit',1,100000)+btn(s.lock?'Lock on · ₹'+s.limit:'Enable lock','lock',s.lock?'on':'')+btn(s.offer?'Remove CAMPUS20':'Apply CAMPUS20','offer')+'</div>'
+tool=()=>btn(s.lock?'≤ ₹'+s.limit:'Budget','page:3',s.lock?'on':'')
+views[3]=()=>'<h2>BudgetLock</h2>Set a ceiling for food, delivery, packaging, platform fees and sample GST. Single-item estimates include current pickup and coupon settings.'+panel(budget()+'<p>Cart · ₹'+cost(s.cart).total+' · '+(sum()?balance(cost(s.cart)):'Empty')+'</p>')+cards([...M.menu].sort((a,b)=>one(a)-one(b)))
+const balance=b=>b.total<=s.limit?'₹'+(s.limit-b.total)+' remaining':'₹'+M.over(b.total,s.limit)+' over budget'
+extra=b=>'<p>'+btn(s.lock?'Locked · '+balance(b):'Set a budget','page:3')+'</p>'+gateExtra(b)
+block=b=>[s.lock&&M.over(b.total,s.limit)?balance(b)+'. Reduce quantity or compare alternatives.':'',gateBlock(b)].filter(Boolean).join(' ')
+tabs.push('Catering')
+init({v:150,n:100,fund:30000,start:'10:30',by:'13:00',reviews:{},event:null,venue:'Auditorium',...Object.fromEntries(M.metrics.map((_,i)=>['rating'+i,4]))})
+const quotes=()=>M.partners.map((_,i)=>M.quoteEvent(s,i)).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)||b.score-a.score)
+buttons.reserve=i=>{let x=M.quoteEvent(s,+i);if(x.reason||s.event)return;s.event={...x,v:s.v,n:s.n,venue:s.venue,by:s.by,stage:0,backup:quotes().find(r=>!r.reason&&r.i!==+i)?.name||'No other eligible kitchen'}}
+buttons.event=()=>s.event.stage++
+buttons.cancel=()=>s.event=null
+buttons.review=()=>{let x=s.event;if(x?.stage!==2)return;(s.reviews[x.i]??=[]).push(M.metrics.map((_,i)=>s['rating'+i]));s.event=null;s.thanks=true}
+function booking(x){return panel('<h3>'+x.name+' · '+['Quote requested','Confirmed','Delivered'][x.stage]+'</h3>Demo invoice · '+x.v+' veg + '+x.n+' non-veg · '+x.venue+' by '+x.by+' · ₹'+x.total+'<p>Backup option · '+x.backup+'</p>'+(x.stage<2?btn(x.stage?'Simulate delivery':'Simulate acceptance','event','primary')+' '+btn('Cancel request','cancel'):'<div class="fields">'+M.metrics.map((k,i)=>field(k,'rating'+i,[1,2,3,4,5])).join('')+'</div>'+btn('Submit event review','review','primary')))}
+views[4]=()=>'<h2>Campus catering</h2>'+(s.event?booking(s.event):panel((s.thanks?'<p>Review saved to demo ratings.</p>':'')+'<div class="fields">'+number('Vegetarian','v',0,500)+number('Non-veg','n',0,500)+number('Total budget ₹','fund',1,500000)+time('Order time','start')+time('Deliver by','by')+field('Venue','venue',['Auditorium','Sports ground','Main gate'])+'</div>'))+
+'<p>Same-day packages · 5% off food for 200+ meals · ₹300 delivery included. Sample event ratings.</p>'+quotes().map(x=>panel('<h3>'+x.name+' · ★ '+x.score.toFixed(2)+'</h3><b>₹'+x.total+' · ₹'+(x.qty?(x.total/x.qty).toFixed(2):'—')+' per person</b> · '+x.prep+' min · up to '+x.cap+' meals<p>'+M.metrics.map((k,j)=>k+' '+x.ratings[j].toFixed(1)).join(' · ')+' · '+x.count+' reviews</p>'+btn(x.reason||'Request quote','reserve:'+x.i,'primary',!!x.reason||!!s.event))).join('')
+tabs.push('Dineout')
+init({restaurant:'Curry House',week:'Weekday',visit:'18:30',amount:900,people:4,stacking:'No',ack:'Unverified',honour:{}})
+hooks.push(k=>{if(['restaurant','week','visit','amount','people','stacking'].includes(k))s.ack='Unverified'})
+buttons.ack=v=>{if(!M.deal(s).reason)s.ack=v}
+buttons.outcome=v=>{if(s.ack==='Confirmed'){(s.honour[s.restaurant]??=[]).push(+v);s.ack='Recorded'}}
+views[5]=()=>{
+const d=M.deal(s),a=s.ack,h=s.honour[s.restaurant]||[]
+return '<h2>Check a Dineout offer</h2><p>Sample merchant desk · responses and redemptions are simulated.</p>'+panel('<h3>20% off up to ₹250</h3>Weekdays 12:00–21:00 · up to 6 guests · ₹500 minimum · excludes drinks and other offers · pay via Dineout<div class="fields">'+field('Restaurant','restaurant',M.partners.map(x=>x[0]))+field('Day','week',['Weekday','Weekend'])+time('Arrival','visit')+number('Guests','people',1,100)+number('Eligible food ₹','amount',1,100000)+field('Other offers','stacking',['No','Yes'])+'</div>')+panel(d.reason?'<b class="warn">Conditional · '+d.reason+'</b>':'<h3>'+a+' · potential saving ₹'+d.save+'</h3><p>Eligible food after discount ₹'+(s.amount-d.save)+' · restaurant acceptance required</p>'+(a==='Pending'?'Merchant simulator '+btn('Confirm offer','ack:Confirmed','primary')+' '+btn('Decline','ack:Unavailable'):a==='Confirmed'?'At billing, was it honoured? '+btn('Yes','outcome:1')+' '+btn('No','outcome:0'):btn('Request confirmation','ack:Pending','primary')))+'Offer honour rate · '+(h.length?Math.round(100*h.reduce((a,b)=>a+b,0)/h.length)+'% across '+h.length+' demo visits':'No recorded visits')
+}
 draw()

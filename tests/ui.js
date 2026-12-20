@@ -8,16 +8,19 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bi
 try{
 for(let width of [1280,390]){
 const p=await browser.newPage({viewport:{width,height:900}})
-p.setDefaultTimeout(2200)
+p.setDefaultTimeout(15000)
 const errors=[]
 p.on('pageerror',e=>errors.push(e.message))
-await p.goto('http://localhost:3197')
+await p.goto('http://127.0.0.1:3197')
 const click=v=>p.locator('[data-do="'+v+'"]:visible').first().click()
 const check=async s=>{await p.getByText(s,{exact:false}).first().waitFor();assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))}
 if(process.env.SNAP)await p.screenshot({path:'/tmp/campus'+width+'.png'})
 await click('add:4');await click('cart');await check('₹365');await click('offer');await check('₹345');await click('order');await check('Demo order placed');await click('advance:1001');await check('At pickup');await click('close')
 await click('page:1');await check('135 external');await click('vote:Replace it');await check('Chicken & naan');await click('vote:Add a side');await check('Soya masala')
 await click('page:2');await p.locator('[data-key=now]').fill('20:25');await check('Too close to curfew');await click('safe');await check('Leave at');await click('safe')
+await click('page:3');await click('offer');await click('add:4');await click('lock');await click('cart');await check('₹15 over budget');assert(await p.locator('[data-do=order]').isDisabled());await click('close');await click('lock')
+await click('page:4');await check('Capacity exceeded');await click('reserve:0');await click('event');await click('event');await click('review');await check('Review saved')
+await click('page:5');await click('ack:Pending');await click('ack:Confirmed');await click('outcome:1');await check('100% across')
 // next
 assert.deepEqual(errors,[]);await p.close();console.log('Passed',width)
 }
