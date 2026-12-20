@@ -1,0 +1,17 @@
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+const port=Number(process.env.PORT||3100)
+createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://localhost')
+ if(!['localhost','127.0.0.1'].includes(req.headers.host?.split(':')[0]))return res.writeHead(403).end()
+ res.setHeader('Referrer-Policy','no-referrer')
+ res.setHeader('Cache-Control','no-store')
+ try{
+ // bridge
+ let file=url.pathname=='/'?'index.html':url.pathname.slice(1)
+ if(!/^[\w-]+\.(js|css|html|jpg)$/.test(file))throw Error()
+ const data=await readFile('public/'+file)
+ res.setHeader('Content-Type',({js:'application/javascript',html:'text/html',css:'text/css',jpg:'image/jpeg'})[file.split('.')[1]])
+ res.end(data)
+ }catch{res.writeHead(404).end()}
+}).listen(port,'127.0.0.1',()=>console.log('http://localhost:'+port))

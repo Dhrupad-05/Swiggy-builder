@@ -1,0 +1,85 @@
+import * as M from './model.js'
+const $=s=>document.querySelector(s), dialog=$('dialog')
+const state={cart:{},offer:false,orders:[],...JSON.parse(localStorage.campus||'{}')}
+const views={},hooks=[],buttons={},tabs=['Food']
+let page=0,q='',veg=false,filter='',modal=null
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(label,act,cls='',disabled=false)=>`<button data-do="${act}" class="${cls}" ${disabled?'disabled':''}>${label}</button>`
+const field=(title,key,values)=>`<label>${title}<select data-key="${key}">${values.map(v=>`<option ${state[key]==v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`
+const number=(title,key,min=1,max=10000)=>`<label>${title}<input type="number" required min="${min}" max="${max}" value="${state[key]}" data-key="${key}"></label>`
+const cost=c=>M.bill(c,state.offer,state.pool)
+const one=d=>cost({[d.id]:1}).total
+const sum=()=>Object.values(state.cart).reduce((a,b)=>a+b,0)
+function step(i){let n=state.cart[i];return n?`<div class="step">${btn('−','minus:'+i)}${n}${btn('+','add:'+i,'',n>=20)}</div>`:btn('ADD ＋','add:'+i,'add')}
+let info=()=>'',allow=()=>true,block=()=>'',extra=()=>'',options=()=>'',receipt=()=>({}),promo=()=>btn('Browse dishes ↓','browse','white'),tool=()=>'',locationText=()=> 'KIIT · Bhubaneswar'
+function cards(list){
+ return '<div class="grid">'+list.filter(d=>allow(d)&&(!veg||d.veg)).map(d=>`<article><div class="photo"><img src="${d.img}.jpg" alt=""><small>${d.eta} min</small>${step(d.id)}</div><h3><i class="${d.veg?'green':''}"></i>${d.name}</h3><div class="row"><span>${d.shop}</span><b>₹${d.price}</b></div>${info(d)}</article>`).join('')+'</div>'+(list.some(d=>allow(d)&&(!veg||d.veg))?'':'<p>No match. Try another dish or adjust your filters.</p>')
+}
+const matches=()=>M.menu.filter(d=>(d.name+' '+d.shop).toLowerCase().includes(q.toLowerCase())&&(!filter||filter===d.shop))
+views[0]=()=>`<section class="hero"><small>KIIT UNIVERSITY &nbsp; / &nbsp; CAMPUS SPECIALS</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
+<div class="row wrap" id="browse"><h2>What’s cooking nearby?</h2><input type="search" aria-label="Find food" placeholder="Search dishes or restaurants" value="${esc(q)}"></div>
+<div class="bar">${btn('All kitchens','filter',!filter?'on':'')}${btn('Veg only','veg',veg?'on':'')}${[...new Set(M.menu.map(d=>d.shop))].map(s=>btn(s,'filter:'+s,filter===s?'on':'')).join('')}</div><div id="results">${cards(matches())}</div>`
+function cart(){
+ let b=cost(state.cart)
+ return '<h2>Your cart</h2>'+(!sum()?'<p>Add something from a kitchen to get started.</p>':`<h3>${M.menu[Object.keys(state.cart)[0]].shop}</h3>${Object.keys(state.cart).map(k=>`<div class="row">${M.menu[k].name} ${step(k)}</div>`).join('')}
+ <hr>${btn(state.offer?'Remove CAMPUS20':'Apply CAMPUS20 · ₹20 off food ≥ ₹100','offer')}
+ ${Object.entries({Food:b.food,Packaging:b.pack,Delivery:b.delivery,Platform:b.fee,'GST (sample)':b.gst,Discount:-b.discount,Total:b.total}).map(([key,v])=>`<div class="row">${key}<b>₹${v}</b></div>`).join('')}
+ ${extra(b)}<p class="warn">${block(b)}</p>${btn('Place demo order · ₹'+b.total,'order','primary',!!block(b))}`)+history()
+}
+function history(){return state.orders.length?'<hr><h3>Recent demo orders</h3>'+state.orders.map(o=>`<section>#${o.id} · ₹${o.total} · ${o.items}<p>${o.pickup||''}</p><b>${['Preparing','At pickup','Collected'][o.status]}</b> ${o.status<2?btn('Advance demo','advance:'+o.id):''}</section>`).join(''):''}
+function show(fn){modal=fn;refresh();if(!dialog.open)dialog.showModal()}
+function refresh(){if(modal)dialog.innerHTML=btn('×','close','close')+modal()}
+function draw(){
+ localStorage.campus=JSON.stringify(state)
+ $('header').innerHTML=`<div class="top"><strong>Swiggy <em>Campus</em></strong>${btn(locationText(),'location','loc')}<div class="spacer"></div>${tool()}${btn('Cart · '+sum(),'cart','primary')}</div><nav>${tabs.map((t,i)=>btn(t,'page:'+i,page===i?'active':'')).join('')}</nav>`
+ $('main').innerHTML=views[page]()
+ refresh()
+}
+Object.assign(buttons,{
+ page:i=>{dialog.close();page=+i;scrollTo(0,0)},close:()=>dialog.close(),browse:()=>requestAnimationFrame(()=>$('#browse').scrollIntoView()),cart:()=>show(cart),location:()=>show(()=>'<h2>KIIT University</h2>Campus gate · Bhubaneswar'),veg:()=>veg=!veg,filter:s=>filter=s||'',offer:()=>state.offer=!state.offer,
+ add:i=>{const c=M.change(state.cart,i,1);if(c)state.cart=c;else show(()=>'<h2>Switch kitchen?</h2><p>This replaces the items in your cart.</p>'+btn('Replace cart','replace:'+i,'primary'))},
+ replace:i=>{state.cart={[i]:1};dialog.close()},minus:i=>state.cart=M.change(state.cart,i,-1),
+ order:()=>{if(!sum()||block(cost(state.cart)))return;state.orders.unshift({id:1001+(state.orders[0]?.id-1000||0),status:0,items:Object.entries(state.cart).map(([k,v])=>v+' × '+M.menu[k].name).join(', '),...receipt(),total:cost(state.cart).total});state.orders.length=Math.min(6,state.orders.length);state.cart={};show(()=>'<h2>Demo order placed</h2>'+history())},
+ advance:id=>{let o=state.orders.find(x=>x.id==id);if(o.status<2)o.status++}
+})
+dialog.onclose=()=>{if(!dialog.open)modal=null}
+document.onclick=e=>{let a=e.target.closest('[data-do]')?.dataset.do;if(!a)return;let [k,v]=a.split(':');buttons[k](v);draw()}
+document.oninput=e=>{if(e.target.type==='search'){q=e.target.value;$('#results').innerHTML=cards(matches())}}
+document.onchange=e=>{const t=e.target,k=t.dataset.key;if(!k)return;if(!t.checkValidity()){t.reportValidity();t.value=state[k];return}state[k]=t.type==='number'?+t.value:t.value;hooks.forEach(h=>h(k));draw()}
+// modules
+tabs.push('Mess+')
+function init(defaults){for(let [k,v] of Object.entries(defaults))state[k]??=v}
+init({day:'Thu',meal:'Dinner',hostel:'KP 7',history:{},observed:100,mode:'Complete my meal',rank:'Protein per ₹100',vote:{}})
+const s=state, panel=body=>'<section class="panel">'+body+'</section>'
+const predict=(day=s.day)=>M.forecast(day,s.meal,s.hostel,s.history)
+const hostel=()=>field('Hostel','hostel',['KP 7','QC 4','KP 5'])
+promo=()=>btn('Explore Mess+  →','page:1','white')
+buttons.record=()=>{(s.history[predict().key]??=[]).push(s.observed)}
+buttons.vote=v=>s.vote[predict().key]=v
+const nutrition=d=>'<small>'+d.protein+' g protein · '+M.value(d,one(d))+' g / ₹100</small>'
+info=d=>page===1?nutrition(d):''
+views[1]=()=>{
+const f=predict(),weekly=M.days.map(day=>predict(day)),max=Math.max(...weekly.map(w=>w.expected),1)
+const list=M.menu.filter(d=>s.mode==='Everything'||d.side===(s.mode==='Complete my meal')).sort((a,b)=>s.rank==='Protein per ₹100'?M.value(b,one(b))-M.value(a,one(a)):one(a)-one(b))
+return '<h2>Mess+ · Plan your meal</h2><div class="fields">'+hostel()+field('Day','day',M.days)+field('Meal','meal',['Lunch','Dinner'])+'</div>'+panel('<h3>'+s.day+' · '+s.meal+' · Sample menu</h3>Rice, dal, roti and '+(s.day==='Thu'?'bottle gourd curry':s.day==='Sat'?'mixed vegetables':'aloo matar')+'<p>How does this meal sound? '+['Keep it','Add a side','Replace it'].map(v=>btn(v,'vote:'+v,s.vote[f.key]===v?'on':'')).join(' ')+'</p>')+
+'<details><summary><b>'+f.expected+' external orders forecast · '+(f.peak?'High demand · plan a shared pickup':'Regular demand')+'</b> · Sample baseline</summary>'+panel('<div class="forecast">'+weekly.map((w,i)=>'<div>'+w.expected+'<span class="'+(w.peak?'hot':'')+'" style="height:'+Math.max(2,68*w.expected/max)+'px"></span>'+M.days[i]+'</div>').join('')+'</div>Partner view · '+Math.ceil(f.expected/10)+' estimated batches of up to 10. Two sample weeks plus '+f.count+' entered observations. Add completed weeks for this slot only.'+number('Observed order count','observed',0)+btn('Add week','record'))+'</details><div class="fields">'+field('Show','mode',['Complete my meal','Replace my meal','Everything'])+field('Sort by','rank',['Protein per ₹100','Lowest payable'])+btn('Veg only','veg',veg?'on':'')+'</div><p>Illustrative protein per portion, ranked by single-item checkout total.</p>'+cards(list)
+}
+const saveVote=buttons.vote
+buttons.vote=v=>{saveVote(v);s.mode=v==='Replace it'?'Replace my meal':v==='Add a side'?'Complete my meal':'Everything'}
+tabs.push('GateSync')
+init({now:'20:15',walk:6,curfew:'21:00',pool:false,zone:'Main gate',permit:false,slots:5,safe:false})
+const timing=d=>M.gate(s,d.eta)
+const cartGate=()=>timing(M.menu[Object.keys(s.cart)[0]])
+const time=(title,key)=>'<label>'+title+'<input type="time" required data-key="'+key+'" value="'+s[key]+'"></label>'
+for(let k of ['safe','pool','permit'])buttons[k]=()=>s[k]=!s[k]
+const gateText=g=>g.reason?'<span class="warn">'+g.reason+'</span>':'<span class="good">Leave at '+g.leave+' · Collect '+g.arrival+'</span>'
+const settings=()=>'<div class="fields">'+hostel()+field('Pickup zone','zone',['Main gate','Hostel hub'])+time('Demo clock','now')+time('Collection cutoff','curfew')+number('Walk (min)','walk',1,60)+'</div><p>'+btn('Shared 15-min slots','pool',s.pool?'on':'')+' '+btn('Only feasible meals','safe',s.safe?'on':'')+'</p><details><summary>University desk · simulated access</summary>'+number('Remaining shared rider slots','slots',0,10)+btn(s.permit?'Revoke hub pass':'Approve hub pass','permit')+'</details>'
+locationText=()=> 'KIIT · '+s.hostel+' · '+s.zone
+buttons.location=()=>buttons.page(2)
+hooks.push(k=>{if(k==='hostel'){s.permit=false;s.walk=s.hostel==='KP 7'?6:9}if(k==='meal')s.now=s.meal==='Lunch'?'12:10':'20:15'})
+allow=d=>!s.safe||!timing(d).reason
+views[2]=()=>'<h2>GateSync</h2>Plan collection with a 5-minute arrival buffer and a 2-minute walking buffer.'+panel(settings())+'<h3>Pickup planner · '+s.zone+'</h3>'+M.menu.map(d=>[d,timing(d)]).filter(([d])=>allow(d)).map(([d,g])=>'<div class="row wrap"><b>'+d.name+'</b>'+gateText(g)+step(d.id)+'</div>').join('')
+extra=()=>panel(s.zone+' · '+(s.pool?'Shared':'Direct')+'<br>'+gateText(cartGate())+'<p>'+btn('Edit pickup','page:2')+'</p>')
+block=()=>cartGate().reason
+receipt=()=>{const g=cartGate();if(s.pool)s.slots--;return {pickup:s.zone+' · Leave '+g.leave+' · Collect '+g.arrival+' · Demo code '+Math.floor(1000+Math.random()*9000)}}
+draw()
