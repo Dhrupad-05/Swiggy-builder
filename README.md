@@ -18,6 +18,11 @@ Open [localhost:3100](http://localhost:3100). The demo works without credentials
 4. If time permits, request a catering quote, simulate delivery and rate the kitchen. Check a Dineout offer and demonstrate a refusal.
 5. For real read-only discovery open Swiggy MCP through localhost and complete sign-in. See [connection details](docs/MCP.md). Never film account data.
 
+## Iteration 2
+See [TASKS.md](TASKS.md) for completed checks. Inspect a dish by selecting its photo and sort by speed or inclusive cost. BudgetLock can recover a blocked cart. Shared capacity is per day, zone and quarter hour. In the forecast, compare two or more completed weeks with the preceding week and undo mistakes. Catering offers downloadable demo estimates. Dineout requires a new visit after a recorded outcome.
+
+Run npm test and npm run test:ui with CHROME set to your local browser executable. The browser suite uses intercepted test responses for connected views and does not require an account.
+
 ## Project guide
 - [Product requirements](docs/PRD.md) and [technical requirements](docs/TRD.md)
 - [Workflow](docs/WORKFLOW.md), [test plan](docs/TESTING.md) and [pilot](docs/PILOT.md)

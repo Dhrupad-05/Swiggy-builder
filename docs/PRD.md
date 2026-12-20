@@ -5,12 +5,12 @@ A KIIT resident reports unusual demand for outside food at Thursday lunch, Thurs
 ## Acceptance criteria
 | Module | Student or operator outcome | Evidence in the demo |
 |---|---|---|
-| 0 Food | Search kitchens and dishes, filter vegetarian items, change quantity, see costs, simulate checkout | Confirm switching kitchens. Persist recent orders and status |
-| 1 Mess+ | Pick a hostel and meal, edit the menu, vote, choose a side or replacement and compare protein value | Slot forecast, peak suggestion, adjustable observations, sample protein and cost |
-| 2 GateSync | Identify feasible pickup and when to leave | Deny unsafe times, exhausted shared slots and unauthorised hub use. Simulate collection by code |
-| 3 BudgetLock | Stay under a chosen final total | Reprice on changes and block over-limit checkout. Show cheaper options and coupon effect |
-| 4 Catering | Request a bulk quote within capacity and budget | Diet counts, deadline, backup, demo invoice and seven post-delivery scores |
-| 5 Dineout | Understand conditions and confirm acceptance | Separate eligibility from merchant reply and actual redemption feedback |
+| 0 Food | Search kitchens and dishes, filter vegetarian items, change quantity, see costs, simulate checkout | Confirm switching kitchens. Inspect dish charges, sort and persist recent orders and status |
+| 1 Mess+ | Pick a hostel and meal, edit the menu, vote, choose a side or replacement and compare protein value | Slot forecast, peak suggestion, reversible observations and rolling forecast comparison, sample protein and cost |
+| 2 GateSync | Identify feasible pickup and when to leave | Deny unsafe times, exhausted per-window slots and unauthorised hub use. Simulate collection by code |
+| 3 BudgetLock | Stay under a chosen final total | Reprice on changes and block over-limit checkout. Show feasible cart replacements and coupon effect |
+| 4 Catering | Request a bulk quote within capacity and budget | Diet counts, deadline, backup, downloadable demo quote and seven post-delivery scores |
+| 5 Dineout | Understand conditions and confirm acceptance | Separate eligibility from merchant reply and simulated redemption feedback. Bind replies to unchanged terms and allow a single report per visit |
 
 Primary metric is incremental completed food orders per eligible resident per target meal. Monitor contribution, missed pickups, cancellations, partner waiting and full-meal substitution. Expansion modules have separate metrics for completed event orders and honoured eligible offers.
 

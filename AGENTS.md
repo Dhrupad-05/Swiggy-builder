@@ -1,5 +1,5 @@
 # Engineering instructions
-Read README.md, MASTER_PROMPT.md and docs/*.md. Keep this private student demo within food ordering, dining and campus fulfilment. Respect user changes. Use Node 24 and npm ci. No hosted services are required for demo mode.
+Check TASKS.md and extend the checklist for each new iteration. Read README.md, MASTER_PROMPT.md and docs/*.md. Keep this private student demo within food ordering, dining and campus fulfilment. Respect user changes. Use Node 24 and npm ci. No hosted services are required for demo mode.
 
 Work in dependency order M0 through M5. First reproduce the relevant scenario, then implement or repair the smallest complete flow. Run npm test and npm run test:ui after each module. Fix regressions before advancing. Record the command, evidence and any unverified dependencies. Keep domain calculations in public/model.js and operational routing in mcp.js. Keep the demo independent of OAuth.
 

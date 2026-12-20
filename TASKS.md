@@ -8,6 +8,6 @@ Run npm test and npm run test:ui (1280 and 390 px) at every gate. Check each lin
 - [x] M4 Compare and export catering quotes
 - [x] M5 Prevent stale or duplicate offer claims
 - [x] MCP Live result presentation and private-session checks
-- [ ] Release Clean installation and documentation
+- [x] Release Clean installation and documentation
 
 Remote verification follows the release commit. Authenticated Swiggy data and campus validation require external participation.
