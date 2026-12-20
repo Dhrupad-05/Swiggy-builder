@@ -60,3 +60,15 @@ test("Peak picks filter slow dishes and skip existing menu items", () => {
     [0, 1, 3, 5, 7, 8, 9],
   );
 });
+test("Food search handles crossed terms and fees", () => {
+  assert.equal(m.findFood("house butter", "", "Fastest")[0].id, 0);
+  assert.equal(
+    m.findFood(
+      "",
+      "Curry House",
+      "Lowest total",
+      (d) => m.bill({ [d.id]: 1 }).total,
+    )[0].name,
+    "Egg curry",
+  );
+});

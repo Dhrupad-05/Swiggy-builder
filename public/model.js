@@ -182,3 +182,16 @@ export function suggested(list, peak, menuText) {
   );
   return peak ? available.filter((d) => d.eta <= 25) : available;
 }
+export function findFood(query, kitchen, order, price) {
+  const words = query.trim().toLowerCase().split(/\s+/);
+  const list = menu.filter(
+    (d) =>
+      (!kitchen || kitchen === d.shop) &&
+      words.every((word) =>
+        (d.name + " " + d.shop).toLowerCase().includes(word),
+      ),
+  );
+  if (order === "Fastest") list.sort((a, b) => a.eta - b.eta);
+  if (order === "Lowest total") list.sort((a, b) => price(a) - price(b));
+  return list;
+}

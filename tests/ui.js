@@ -36,7 +36,16 @@ try {
       };
       if (process.env.SNAP)
         await p.screenshot({ path: "/tmp/campus" + width + ".png" });
+      await p.locator("input[type=search]").fill("pizza");
+      await click("inspect:4");
+      await check("One portion");
+      await click("close");
       await click("add:4");
+      await p.reload();
+      await check("1 in cart");
+      await click("add:0");
+      await check("Switch kitchen");
+      await click("close");
       await click("cart");
       await check("₹365");
       await click("offer");

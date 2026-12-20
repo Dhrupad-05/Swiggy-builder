@@ -415,3 +415,68 @@ pre {
     justify-content: space-between;
   }
 }
+.inspect {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.inspect img {
+  transition: transform 0.25s;
+}
+.inspect:hover img {
+  transform: scale(1.04);
+}
+.detail {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.photo small {
+  pointer-events: none;
+}
+.bar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar select {
+  margin: 0;
+  font-size: 13px;
+  padding: 8px;
+}
+#dock {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 2;
+}
+#dock button {
+  box-shadow: 0 6px 24px #0003;
+  background: #107544;
+  color: white;
+  border-color: #107544;
+  padding: 12px 28px;
+}
+footer {
+  padding-bottom: 98px;
+}
+@media (max-width: 660px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+  }
+  nav button {
+    padding: 7px 4px;
+  }
+  .hero {
+    margin-top: 14px;
+    margin-bottom: 12px;
+  }
+}

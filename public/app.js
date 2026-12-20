@@ -1,3 +1,10 @@
+function loadState() {
+  try {
+    return JSON.parse(localStorage.campus || "{}");
+  } catch {
+    return {};
+  }
+}
 import * as M from "./model.js";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog");
@@ -5,7 +12,8 @@ const state = {
   cart: {},
   offer: false,
   orders: [],
-  ...JSON.parse(localStorage.campus || "{}"),
+  sortFood: "Featured",
+  ...loadState(),
 };
 const views = {},
   hooks = [],
@@ -53,25 +61,58 @@ function cards(list) {
       .filter((d) => allow(d) && (!veg || d.veg))
       .map(
         (d) =>
-          `<article><div class="photo"><img src="${d.img}.jpg" alt=""><small>${d.eta} min</small>${step(d.id)}</div><h3><i class="${d.veg ? "green" : ""}"></i>${d.name}</h3><div class="row"><span>${d.shop}</span><b>₹${d.price}</b></div>${info(d)}</article>`,
+          `<article><div class="photo"><button class="inspect" data-do="inspect:${d.id}" aria-label="Details for ${d.name}"><img src="${d.img}.jpg" alt=""></button><small>${d.eta} min</small>${step(d.id)}</div><h3><i class="${d.veg ? "green" : ""}"></i>${d.name}</h3><div class="row"><span>${d.shop}</span><b>₹${d.price}</b></div>${info(d)}</article>`,
       )
       .join("") +
     "</div>" +
     (list.some((d) => allow(d) && (!veg || d.veg))
       ? ""
-      : "<p>No match. Try another dish or adjust your filters.</p>")
+      : "<p>No match. Try another dish or adjust your filters.</p>" +
+        btn("Reset filters", "resetFilters"))
   );
 }
-const matches = () =>
-  M.menu.filter(
-    (d) =>
-      (d.name + " " + d.shop).toLowerCase().includes(q.toLowerCase()) &&
-      (!filter || filter === d.shop),
-  );
+const matches = () => M.findFood(q, filter, state.sortFood, one);
+buttons.resetFilters = () => {
+  filter = q = "";
+  veg = false;
+  state.sortFood = "Featured";
+  state.safe = false;
+};
+buttons.inspect = (i) =>
+  show(() => {
+    const d = M.menu[i],
+      b = cost({ [i]: 1 });
+    return (
+      "<h2>" +
+      d.name +
+      '</h2><img class="detail" src="' +
+      d.img +
+      '.jpg" alt=""><p>' +
+      d.shop +
+      " · " +
+      (d.veg ? "Vegetarian" : "Non-vegetarian") +
+      " · " +
+      d.eta +
+      " min</p>" +
+      nutrition(d) +
+      "<p>One portion ₹" +
+      d.price +
+      " + charges ₹" +
+      (b.total - d.price + b.discount) +
+      " − discount ₹" +
+      b.discount +
+      '</p><div class="row"><b>₹' +
+      b.total +
+      " all in</b>" +
+      step(i) +
+      "</div>" +
+      btn("View cart", "cart", "primary")
+    );
+  });
 views[0] =
   () => `<section class="hero"><small>KIIT UNIVERSITY &nbsp; / &nbsp; CAMPUS SPECIALS</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
 <div class="row wrap" id="browse"><h2>What’s cooking nearby?</h2><input type="search" aria-label="Find food" placeholder="Search dishes or restaurants" value="${esc(q)}"></div>
-<div class="bar">${btn("All kitchens", "filter", !filter ? "on" : "")}${btn("Veg only", "veg", veg ? "on" : "")}${[...new Set(M.menu.map((d) => d.shop))].map((s) => btn(s, "filter:" + s, filter === s ? "on" : "")).join("")}</div><div id="results">${cards(matches())}</div>`;
+<div class="bar">${field("Sort", "sortFood", ["Featured", "Fastest", "Lowest total"])}${btn("All kitchens", "filter", !filter ? "on" : "")}${btn("Veg only", "veg", veg ? "on" : "")}${[...new Set(M.menu.map((d) => d.shop))].map((s) => btn(s, "filter:" + s, filter === s ? "on" : "")).join("")}</div><div id="results">${cards(matches())}</div>`;
 function cart() {
   let b = cost(state.cart);
   return (
@@ -81,7 +122,10 @@ function cart() {
       : `<h3>${M.menu[Object.keys(state.cart)[0]].shop}</h3>${Object.keys(
           state.cart,
         )
-          .map((k) => `<div class="row">${M.menu[k].name} ${step(k)}</div>`)
+          .map(
+            (k) =>
+              `<div class="row"><span>${M.menu[k].name}<br><small>₹${M.menu[k].price} × ${state.cart[k]} = ₹${M.menu[k].price * state.cart[k]}</small></span> ${step(k)}</div>`,
+          )
           .join("")}
  <hr>${btn(state.offer ? "Remove CAMPUS20" : "Apply CAMPUS20 · ₹20 off food ≥ ₹100", "offer")}
  ${Object.entries({
@@ -132,6 +176,17 @@ function draw() {
     .querySelectorAll("main details")
     .forEach((x, i) => (x.open = !!expanded[i]));
   refresh();
+  const dock =
+    document.querySelector("#dock") ||
+    document.body.appendChild(document.createElement("aside"));
+  dock.id = "dock";
+  dock.innerHTML = sum()
+    ? btn(
+        sum() + " in cart · ₹" + cost(state.cart).total + "   View cart →",
+        "cart",
+        "primary",
+      )
+    : "";
 }
 Object.assign(buttons, {
   page: (i) => {
