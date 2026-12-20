@@ -16,3 +16,5 @@ For each module, check current behaviour, fill gaps, test the business logic and
 Integrate read-only Swiggy MCP using the documented localhost sign-in. Keep login and account data private. Exercise both the offline journey and the intercepted MCP browser fixtures. Never treat those fixtures as account verification. If credentials or partner capabilities are unavailable, test with fixtures and label the boundary. Never send a real order, payment or reservation. Never make this project public. Prioritise the connected Mess+, BudgetLock and GateSync journey for the five-slide business case.
 
 Finish with a clean install check, regression suite, private push and remote content verification. Report commit, run commands, test results, demo versus live boundaries and concrete unresolved blockers. No routine permission requests.
+
+For the full-stack version preserve Support us, private SQLite accounts and reviewed-menu training. Read docs/AUDIT.md and docs/BACKEND.md. Verify database ownership and the signed-in journey with npm run test:student. Keep real Swiggy access optional and read-only.

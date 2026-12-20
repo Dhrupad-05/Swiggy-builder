@@ -16,3 +16,6 @@ Primary metric is incremental completed food orders per eligible resident per ta
 
 ## Boundaries
 Food and dining only. The prototype does not confer university access, guarantee restaurant discounts, issue tax invoices or charge accounts. Ratings and nutrition are sample inputs. No automated diet or health claims. Full dispatch, restaurant inventory, signed passes, calibrated forecasts and production ordering need partner systems and approval.
+
+## Contribution and account requirements
+Keep guest demo access. Let signed-in students submit one meal photo, review extracted English text, edit it and save without a count. Store the reviewed text only. Make sharing explicit. Another signed-in student on the same server may review a copy without receiving contributor metadata or labels. Keep count observations account-specific. Show the cold-start state until enough dated examples exist. Compare prediction error with a historical benchmark and label the source of each estimate.

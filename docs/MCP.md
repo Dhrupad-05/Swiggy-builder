@@ -12,3 +12,5 @@ Sessions are single-machine and memory-only. Close the dialog to remove the visi
 
 ## Verification
 The unauthenticated Food endpoint required authentication. The local connect route completed discovery and reached the Swiggy authorization redirect for both Food and Dineout. The browser suite intercepts responses with local fixtures to verify search, address selection and live cart presentation without user account access. User sign-in, authenticated calls and account-specific schema compatibility are unverified. Adapter tests use a fake tool client. See [Swiggy Builders Club](https://mcp.swiggy.com/builders/docs/) for current external contracts.
+
+Campus login is separate from the Swiggy OAuth flow. A successful campus login, registration or logout clears the current browser's local MCP cookie. Reconnect explicitly when needed. This does not revoke a provider grant. No live response is used for training.

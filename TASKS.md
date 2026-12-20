@@ -17,4 +17,5 @@ Remote verification follows the release commit. Authenticated Swiggy data and ca
 - [x] Account sessions, storage and server-checked ordering
 - [x] Menu contribution, OCR review and demand training
 - [x] GateSync, BudgetLock, catering and Dineout persistence
-- [ ] Responsive UI, clean-install regression and private delivery
+- [x] Responsive UI, clean-install regression and private delivery
+Clean npm ci, 20 Node checks, guest and signed-in Chromium journeys at 1280 and 390 px passed. Pending external validation remains in docs/AUDIT.md.

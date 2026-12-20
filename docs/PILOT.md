@@ -8,3 +8,5 @@ Start at one approved gate with two willing kitchens and two participating block
 Use incremental contribution = additional merchant and platform income less incremental payout, discounts, support, refunds, packaging subsidies and displaced contribution from existing orders. A hypothetical ₹75 side at 18% commission yields ₹13.50 before costs. At ₹60 per trip five orders cover only the trip component. Ask restaurants and riders for real quotes. As an illustrative field-test allowance, 12 slots × ₹60 for one trip plus ₹500 signage and ₹1,000 contingency gives ₹2,220 before staff, food and extra trips. Recalculate before spending. No budget is approved.
 
 Expand only after positive incremental contribution across repeat slots, no rise in missed pickups and written campus approval. Separate event catering and Dineout outcomes from the daily meal pilot.
+
+Use the dated Support us field for verified counts from completed periods. Do not extrapolate a hostel-wide count from one student's response. No count is better than an invented label. Track OCR corrections, avoid retaining personal information and seek campus permission before any shared deployment.

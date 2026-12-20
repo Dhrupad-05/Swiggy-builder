@@ -2,7 +2,7 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 const child = spawn(process.execPath, ["server.js"], {
-  env: { ...process.env, PORT: "3197", CAMPUS_DB:":memory:" },
+  env: { ...process.env, PORT: "3197", CAMPUS_DB: ":memory:" },
   stdio: ["ignore", "pipe", "inherit"],
 });
 try {

@@ -14,3 +14,6 @@ Enter diet counts, venue, budget, order time and delivery deadline. Compare elig
 
 ## Dineout
 Check the eligible spend and terms. Request a response, then use the merchant simulator to accept or decline. Changing any term clears acknowledgement. Only confirmed visits can record whether the offer was honoured. Start another visit after recording a result or refusal. No restaurant is contacted.
+
+## Support us
+Register or sign in, choose a hostel, date and meal, then upload a cropped dish list. Correct the OCR and confirm review. Skip unknown counts. Saving opens Mess+ with the reviewed text and a server-side training report. My menus allows editing, reusing and deleting rows. Changing the slot creates a new row. Sharing is opt-in and does not publish outside the local server. Other accounts can review a copy in their own collection. The older weekly Add week control only affects the illustrative chart.

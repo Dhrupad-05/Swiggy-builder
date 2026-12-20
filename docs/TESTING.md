@@ -24,3 +24,12 @@ The UI suite checks 1280 and 390 pixel widths, JavaScript exceptions and horizon
 Each gate ran npm test and npm run test:ui at both widths. The final suite includes 18 domain and adapter checks. The browser journey checks dish pricing, reload persistence, cancelled kitchen replacement, forecast holdouts and undo, hub access, availability, budget recovery, quote cancellation and download, merchant refusal and the combined pickup path. The final connected UI test uses routed fixtures for status and read requests. No test logs in to Swiggy.
 
 Local HTTP smoke checks returned status 200, unauthenticated read 401, and a 302 redirect to Swiggy authorization for both services. This verifies the beginning of authentication only. No transaction, real offer redemption, delivery or field observation was performed.
+
+## Full-stack regression
+Use Node 24, npm ci and the following commands. Set CHROME as shown above for both browser runs.
+
+- npm test runs the domain, MCP and HTTP tests, including a temporary server on 3255. It generates a synthetic menu image, reads it with real OCR and verifies database continuity after a restart. It also exercises invalid images, budget bypass attempts, account boundaries, stale-tab protection, duplicate requests and explicit sharing.
+- npm run test:ui covers the original guest demo at widths 1280 and 390 on 3197.
+- npm run test:student uses port 3196 and an in-memory database. It registers isolated accounts, uploads an English test image, loads artificial historical counts, checks the fitted forecast, restores a saved budget and basket, handles event and visit records, signs out and signs in again. Use disposable accounts only.
+
+The dataset in tests is artificial. The training test checks directional learning and chronological separation, not measured campus accuracy. The OCR test covers printed English on a clear background. Multicolumn timetables and poor lighting require manual review.

@@ -1,7 +1,12 @@
-import {api,authentication,notice,weekday} from './client.js'
-let profile
-try{profile=await api('me')}catch{profile={name:null};notice('Campus server unavailable. Guest mode only.')}
-const user=profile.name
+import { api, authentication, notice, weekday } from "./client.js";
+let profile;
+try {
+  profile = await api("me");
+} catch {
+  profile = { name: null };
+  notice("Campus server unavailable. Guest mode only.");
+}
+const user = profile.name;
 function loadState() {
   try {
     return JSON.parse(localStorage.campus || "{}");
@@ -17,7 +22,7 @@ const state = {
   offer: false,
   orders: [],
   sortFood: "Featured",
-  ...(user?profile:loadState()),
+  ...(user ? profile : loadState()),
 };
 const views = {},
   hooks = [],
@@ -115,7 +120,7 @@ buttons.inspect = (i) =>
   });
 views[0] =
   () => `<section class="hero"><small>KIIT UNIVERSITY &nbsp; / &nbsp; FOOD DEMO</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
-<section class="quick">${btn('<small>MESS+</small><b>'+state.day+' · '+state.meal+' ↗</b>','page:1')}${btn('<small>BUDGETLOCK</small><b>'+(state.lock?'₹'+state.limit+' limit':'Set a budget')+' ↗</b>','page:3')}${btn('<small>GATESYNC</small><b>Collect by '+state.curfew+' ↗</b>','page:2')}${btn('<small>SUPPORT US</small><b>Scan menu ↗</b>','page:6')}</section>
+<section class="quick">${btn("<small>MESS+</small><b>" + state.day + " · " + state.meal + " ↗</b>", "page:1")}${btn("<small>BUDGETLOCK</small><b>" + (state.lock ? "₹" + state.limit + " limit" : "Set a budget") + " ↗</b>", "page:3")}${btn("<small>GATESYNC</small><b>Collect by " + state.curfew + " ↗</b>", "page:2")}${btn("<small>SUPPORT US</small><b>Scan menu ↗</b>", "page:6")}</section>
 <div class="row wrap" id="browse"><h2>What’s cooking nearby?</h2><input type="search" aria-label="Find food" placeholder="Search dishes or restaurants" value="${esc(q)}"></div>
 <div class="bar">${field("Sort", "sortFood", ["Featured", "Fastest", "Lowest total"])}${btn("All kitchens", "filter", !filter ? "on" : "")}${btn("Veg only", "veg", veg ? "on" : "")}${[...new Set(M.menu.map((d) => d.shop))].map((s) => btn(s, "filter:" + s, filter === s ? "on" : "")).join("")}</div><div id="results">${cards(matches())}</div>`;
 function cart() {
@@ -172,9 +177,9 @@ function draw() {
     (x) => x.open,
   );
   const left = $("nav")?.scrollLeft || 0;
-  if(!user)localStorage.campus = JSON.stringify(state);
+  if (!user) localStorage.campus = JSON.stringify(state);
   $("header").innerHTML =
-    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user?esc(user):"Sign in","account","account")}${btn("Cart · " + sum(), "cart", "primary")}</div><nav>${tabs.map((t, i) => btn(t, "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
+    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Cart · " + sum(), "cart", "primary")}</div><nav>${tabs.map((t, i) => btn(t, "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
   $("main").innerHTML = views[page]();
   $("nav").scrollLeft = left;
   document
@@ -196,7 +201,8 @@ function draw() {
 Object.assign(buttons, {
   page: (i) => {
     dialog.close();
-    if(page===6)clearPreview();page = +i;
+    if (page === 6) clearPreview();
+    page = +i;
     scrollTo(0, 0);
   },
   close: () => dialog.close(),
@@ -255,20 +261,41 @@ dialog.onclose = () => {
     dialog.replaceChildren();
   }
 };
-let sending=false;document.onclick = async (e) => {
+let budgetWrites = Promise.resolve();
+function saveBudget() {
+  const settings = { limit: state.limit, lock: state.lock };
+  budgetWrites = budgetWrites
+    .catch(() => {})
+    .then(() => api("budget", settings));
+  budgetWrites.catch((e) => notice(e.message));
+  return budgetWrites;
+}
+let sending = false;
+document.onclick = async (e) => {
   let a = e.target.closest("[data-do]")?.dataset.do;
   if (!a) return;
   let [k, v] = a.split(":");
-  if(k==="logout"){buttons.logout().catch(err=>notice(err.message));return}
+  if (k === "logout") {
+    buttons.logout().catch((err) => notice(err.message));
+    return;
+  }
   if (k === "lookup" || k === "connect" || k === "liveDish")
     return buttons[k](v);
-  if(sending)return
-  try{
-  const job=buttons[k](v)
-  if(job?.then){sending=true;document.body.classList.add("busy");await job}
-  draw()
-  }catch(err){notice(err.message)}
-  finally{sending=false;document.body.classList.remove("busy")}
+  if (sending) return;
+  try {
+    const job = buttons[k](v);
+    if (job?.then) {
+      sending = true;
+      document.body.classList.add("busy");
+      await job;
+    }
+    draw();
+  } catch (err) {
+    notice(err.message);
+  } finally {
+    sending = false;
+    document.body.classList.remove("busy");
+  }
 };
 document.oninput = (e) => {
   if (e.target.type === "search") {
@@ -292,6 +319,7 @@ document.onchange = (e) => {
     return;
   }
   state[k] = t.type === "number" ? +t.value : t.value;
+  if (user && k === "limit") saveBudget();
   hooks.forEach((h) => h(k));
   const act = pressed?.dataset.do;
   draw();
@@ -329,7 +357,10 @@ buttons.editMenu = () => {
     "Enter the mess menu for this hostel and meal",
     s.menus[predict().key] || "",
   );
-  if(v!==null){training=null;s.menus[predict().key]=v.trim().slice(0,600)}
+  if (v !== null) {
+    training = null;
+    s.menus[predict().key] = v.trim().slice(0, 600);
+  }
 };
 buttons.undoWeek = () => s.history[predict().key]?.pop();
 function accuracy(f) {
@@ -365,9 +396,13 @@ const nutrition = (d) =>
   " g / ₹100</small>";
 info = (d) => (page === 1 ? nutrition(d) : "");
 views[1] = () => {
-  const baseline=predict(),active=training?.key===baseline.key?training:null
-const f=active?.estimate!=null?{...baseline,expected:active.estimate,peak:active.estimate>=80}:baseline
-const weekly = M.days.map((day) => predict(day)),
+  const baseline = predict(),
+    active = training?.key === baseline.key ? training : null;
+  const f =
+    active?.estimate != null
+      ? { ...baseline, expected: active.estimate, peak: active.estimate >= 80 }
+      : baseline;
+  const weekly = M.days.map((day) => predict(day)),
     max = Math.max(...weekly.map((w) => w.expected), 1);
   const list = M.menu
     .filter(
@@ -396,7 +431,11 @@ const weekly = M.days.map((day) => predict(day)),
         s.day +
         " · " +
         s.meal +
-        (active?" · "+active.date+"</h3>":s.menus[f.key] ? " · Edited menu</h3>" : " · Sample menu</h3>") +
+        (active
+          ? " · " + active.date + "</h3>"
+          : s.menus[f.key]
+            ? " · Edited menu</h3>"
+            : " · Sample menu</h3>") +
         esc(
           s.menus[f.key] ||
             "Rice, dal, roti and " +
@@ -407,15 +446,21 @@ const weekly = M.days.map((day) => predict(day)),
                   : "aloo matar"),
         ) +
         " " +
-        btn("Edit menu", "editMenu")+" "+btn("Scan or contribute","page:6","on") +
+        btn("Edit menu", "editMenu") +
+        " " +
+        btn("Scan or contribute", "page:6", "on") +
         "<p>How does this meal sound? " +
         ["Keep it", "Add a side", "Replace it"]
           .map((v) => btn(v, "vote:" + v, s.vote[f.key] === v ? "on" : ""))
           .join(" ") +
         "</p>",
     ) +
-    (active?modelPanel(active):"")+'<div class="row wrap"><b>' +
-    f.expected + (active?.estimate!=null?" model estimate · ":" estimated orders (sample-based) · ") +
+    (active ? modelPanel(active) : "") +
+    '<div class="row wrap"><b>' +
+    f.expected +
+    (active?.estimate != null
+      ? " model estimate · "
+      : " estimated orders (sample-based) · ") +
     (f.peak ? "Shared pickup suggested" : "Direct pickup suggested") +
     "</b>" +
     btn(
@@ -939,150 +984,355 @@ views[5] = () => {
       : "No recorded visits")
   );
 };
-let registering=false
-buttons.account=()=>{registering=false;show(()=>authentication(esc,user,false))}
-buttons.register=()=>{registering=true;show(()=>authentication(esc,user,true))}
-buttons.logout=async()=>{
- await api('logout',{})
- sessionStorage.removeItem('dish')
- location.replace('/')
-}
-document.addEventListener('submit',async e=>{
- if(e.target.id!=='login')return
- e.preventDefault()
- const submit=e.target.querySelector('button')
- submit.disabled=true
- try{
- await api(registering?'register':'login',Object.fromEntries(new FormData(e.target)))
- location.replace('/')
- }catch(err){notice(err.message);submit.disabled=false}
-})
-if(user){
- const forServer=keys=>Object.fromEntries(keys.split(' ').map(k=>[k,s[k]]))
- const sync=async(op,payload)=>Object.assign(s,await api(op,payload))
- let requestId
- async function create(op,fields){
- const key=JSON.stringify([op,fields])
- if(requestId?.key!==key)requestId={key,request:crypto.randomUUID()}
- await sync(op,{...fields,request:requestId.request})
- requestId=null
- }
- for(const k of ['add','minus','replace']){
- const run=buttons[k]
- buttons[k]=async i=>{
- const before=s.cart
- run(i)
- if(s.cart!==before)try{await api('cart',{cart:s.cart})}catch(e){s.cart=before;throw e}
- }
- }
- buttons.order=async()=>{
- if(!sum()||block(cost(s.cart)))return
- await create('order',forServer('cart day meal hostel walk zone now curfew pool permit slots delay lock limit offer'))
- show(()=>'<h2>Demo order placed</h2>'+history())
- }
- buttons.advance=async id=>{
- const o=s.orders.find(x=>x.id==id)
- const code=o.status===1?prompt('Enter the demo pickup code'):undefined
- if(code!==null)await sync('advance',{id:o.id,status:o.status,code})
- }
- buttons.reserve=async i=>{await create('event',{...forServer('v n fund start by venue'),i:+i});s.thanks=false}
- const stage=extras=>sync('stage',{id:s.event.id,stage:s.event.stage,...extras})
- buttons.event=()=>stage({})
- buttons.cancel=()=>stage({cancel:true})
- buttons.review=async()=>{await stage({ratings:M.metrics.map((_,i)=>s['rating'+i])});s.thanks=true}
- buttons.outcome=async v=>{if(M.canRespond(s,'Recorded')){await create('visit',{...forServer('restaurant week visit amount people stacking ackKey ack'),outcome:+v});s.ack="Recorded"}}
+let registering = false;
+buttons.account = () => {
+  registering = false;
+  show(() => authentication(esc, user, false));
+};
+buttons.register = () => {
+  registering = true;
+  show(() => authentication(esc, user, true));
+};
+buttons.logout = async () => {
+  await api("logout", {});
+  sessionStorage.removeItem("dish");
+  location.replace("/");
+};
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "login") return;
+  e.preventDefault();
+  const submit = e.target.querySelector("button");
+  submit.disabled = true;
+  try {
+    await api(
+      registering ? "register" : "login",
+      Object.fromEntries(new FormData(e.target)),
+    );
+    location.replace("/");
+  } catch (err) {
+    notice(err.message);
+    submit.disabled = false;
+  }
+});
+if (user) {
+  const forServer = (keys) =>
+    Object.fromEntries(keys.split(" ").map((k) => [k, s[k]]));
+  buttons.lock = async () => {
+    s.lock = !s.lock;
+    try {
+      await saveBudget();
+    } catch (err) {
+      s.lock = !s.lock;
+      throw err;
+    }
+  };
+  const sync = async (op, payload) => {
+    await budgetWrites;
+    Object.assign(s, await api(op, payload));
+  };
+  let requestId;
+  async function create(op, fields) {
+    const key = JSON.stringify([op, fields]);
+    if (requestId?.key !== key)
+      requestId = { key, request: crypto.randomUUID() };
+    await sync(op, { ...fields, request: requestId.request });
+    requestId = null;
+  }
+  for (const k of ["add", "minus", "replace"]) {
+    const run = buttons[k];
+    buttons[k] = async (i) => {
+      const before = s.cart;
+      run(i);
+      if (s.cart !== before)
+        try {
+          await api("cart", { cart: s.cart });
+        } catch (e) {
+          s.cart = before;
+          throw e;
+        }
+    };
+  }
+  buttons.order = async () => {
+    if (!sum() || block(cost(s.cart))) return;
+    await create(
+      "order",
+      forServer(
+        "cart day meal hostel walk zone now curfew pool permit slots delay lock limit offer",
+      ),
+    );
+    show(() => "<h2>Demo order placed</h2>" + history());
+  };
+  buttons.advance = async (id) => {
+    const o = s.orders.find((x) => x.id == id);
+    const code =
+      o.status === 1 ? prompt("Enter the demo pickup code") : undefined;
+    if (code !== null)
+      await sync("advance", { id: o.id, status: o.status, code });
+  };
+  buttons.reserve = async (i) => {
+    await create("event", { ...forServer("v n fund start by venue"), i: +i });
+    s.thanks = false;
+  };
+  const stage = (extras) =>
+    sync("stage", { id: s.event.id, stage: s.event.stage, ...extras });
+  buttons.event = () => stage({});
+  buttons.cancel = () => stage({ cancel: true });
+  buttons.review = async () => {
+    await stage({ ratings: M.metrics.map((_, i) => s["rating" + i]) });
+    s.thanks = true;
+  };
+  buttons.outcome = async (v) => {
+    if (M.canRespond(s, "Recorded")) {
+      await create("visit", {
+        ...forServer("restaurant week visit amount people stacking ackKey ack"),
+        outcome: +v,
+      });
+      s.ack = "Recorded";
+    }
+  };
 }
 
 // Menu contributions remain drafts until a student explicitly reviews them.
-tabs.push("Support us")
-let draft=null, training=null, previewURL
-function clearPreview(){if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null}
-function modelPanel(f){
- const {n,days,estimate,metrics}=f
- return '<section class="training"><small>DEMAND MODEL · YOUR DATA</small><h3>'+(estimate===null?'Collecting observations':estimate+' estimated external orders')+'</h3><p>'+n+' earlier labelled meals across '+days+' dates.</p>'+(estimate===null?'<p>Add counts for at least six meals across four earlier dates. A photo alone cannot tell us how many students ordered.</p>':'<p>Experimental fit using dish names, hostel, weekday and meal.</p>')+(metrics?'<hr><b>Held-out error · '+metrics.heldOut+' meals</b><p>'+metrics.mae+' orders on average, compared with '+metrics.baseline+' for the historical mean.</p>'+(metrics.mae>=metrics.baseline?'<p>The model has not beaten the baseline here.</p>':''):'')+'</section>'
+tabs.push("Support us");
+let draft = null,
+  training = null,
+  previewURL;
+function clearPreview() {
+  if (previewURL) URL.revokeObjectURL(previewURL);
+  previewURL = null;
 }
-function startDraft(entry){
- draft=entry?{...entry}:{hostel:s.hostel,meal:s.meal,date:new Date(Date.now()+19800000).toISOString().slice(0,10),menu:"",count:null,shared:false}
- clearPreview()
+function modelPanel(f) {
+  const { n, days, estimate, metrics } = f;
+  return (
+    '<section class="training"><small>DEMAND MODEL · YOUR DATA</small><h3>' +
+    (estimate === null
+      ? "Collecting observations"
+      : estimate + " estimated external orders") +
+    "</h3><p>" +
+    n +
+    " earlier labelled meals across " +
+    days +
+    " dates.</p>" +
+    (estimate === null
+      ? "<p>Add counts for at least six meals across four earlier dates. A photo alone cannot tell us how many students ordered.</p>"
+      : "<p>Experimental fit using dish names, hostel, weekday and meal.</p>") +
+    (metrics
+      ? "<hr><b>Held-out error · " +
+        metrics.heldOut +
+        " meals</b><p>" +
+        metrics.mae +
+        " orders on average, compared with " +
+        metrics.baseline +
+        " for the historical mean.</p>" +
+        (metrics.mae >= metrics.baseline
+          ? "<p>The model has not beaten the baseline here.</p>"
+          : "")
+      : "") +
+    "</section>"
+  );
 }
-const selector=(label,key,values)=>'<label>'+label+'<select name="'+key+'">'+values.map(v=>'<option '+(draft[key]===v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
-function menuForm(){
- if(!draft)startDraft()
- return `<form id="contribution" class="sheet">
+function startDraft(entry) {
+  draft = entry
+    ? { ...entry }
+    : {
+        hostel: s.hostel,
+        meal: s.meal,
+        date: new Date(Date.now() + 19800000).toISOString().slice(0, 10),
+        menu: "",
+        count: null,
+        shared: false,
+      };
+  clearPreview();
+}
+const selector = (label, key, values) =>
+  "<label>" +
+  label +
+  '<select name="' +
+  key +
+  '">' +
+  values
+    .map(
+      (v) =>
+        "<option " +
+        (draft[key] === v ? "selected" : "") +
+        ">" +
+        v +
+        "</option>",
+    )
+    .join("") +
+  "</select></label>";
+function menuForm() {
+  if (!draft) startDraft();
+  return `<form id="contribution" class="sheet">
  <h3>1 &nbsp; Choose a meal</h3>
- <div class="fields">${selector("Hostel","hostel",["KP 7","QC 4","KP 5"])}<label>Menu date<input type="date" name="date" required value="${draft.date}"></label>${selector("Meal","meal",["Lunch","Dinner"])}</div>
+ <div class="fields">${selector("Hostel", "hostel", ["KP 7", "QC 4", "KP 5"])}<label>Menu date<input type="date" name="date" required value="${draft.date}"></label>${selector("Meal", "meal", ["Lunch", "Dinner"])}</div>
  <hr><h3>2 &nbsp; Read the menu</h3>
  <label class="drop">Upload a cropped menu photo<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
  <small>English print · PNG, JPEG or WebP up to 5 MB. Crop out people, IDs and contact details. The server discards the image after OCR.</small>
  <img id="preview" hidden alt="Selected menu"><p id="scanStatus" role="status"></p>
  <label>Correct the scan or enter dishes manually<textarea name="menu" required minlength="3" maxlength="600" rows="4" placeholder="Rice, dal, paneer curry">${esc(draft.menu)}</textarea></label>
  <hr><h3>3 &nbsp; Help improve predictions</h3>
- <label>Observed external orders (optional)<input name="count" type="number" min="0" max="10000" placeholder="Leave blank if unknown" value="${draft.count??''}"></label>
+ <label>Observed external orders (optional)<input name="count" type="number" min="0" max="10000" placeholder="Leave blank if unknown" value="${draft.count ?? ""}"></label>
  <small>Use only actual counts for this hostel and a completed day. Saving the same slot replaces its previous entry.</small>
- <label class="check"><input type="checkbox" name="shared" ${draft.shared?'checked':''}> Share just the menu, date, meal and hostel with signed-in students on this server</label>
+ <label class="check"><input type="checkbox" name="shared" ${draft.shared ? "checked" : ""}> Share just the menu, date, meal and hostel with signed-in students on this server</label>
  <label class="check"><input type="checkbox" required> I reviewed the menu and removed personal information.</label>
- <button class="primary">Save &amp; open Mess+</button><p role="alert" id="formError"></p></form>`
+ <button class="primary">Save &amp; open Mess+</button><p role="alert" id="formError"></p></form>`;
 }
-function archive(rows,shared){
- return rows.length?rows.map((x,i)=>'<section class="entry"><b>'+x.hostel+' · '+x.date+' · '+x.meal+'</b><p>'+esc(x.menu)+'</p>'+(shared?btn('Review a copy','copy:'+i):'<small>'+(x.shared?'Shared':'Private')+' · '+(x.count===null?'No count':x.count+' orders')+'</small><div>'+btn('Use','use:'+i)+btn('Edit','edit:'+i)+btn('Delete','remove:'+i)+'</div>')+'</section>').join(''):'<p class="muted">No menus here yet.</p>'
+function archive(rows, shared) {
+  return rows.length
+    ? rows
+        .map(
+          (x, i) =>
+            '<section class="entry"><b>' +
+            x.hostel +
+            " · " +
+            x.date +
+            " · " +
+            x.meal +
+            "</b><p>" +
+            esc(x.menu) +
+            "</p>" +
+            (shared
+              ? btn("Review a copy", "copy:" + i)
+              : "<small>" +
+                (x.shared ? "Shared" : "Private") +
+                " · " +
+                (x.count === null ? "No count" : x.count + " orders") +
+                "</small><div>" +
+                btn("Use", "use:" + i) +
+                btn("Edit", "edit:" + i) +
+                btn("Delete", "remove:" + i) +
+                "</div>") +
+            "</section>",
+        )
+        .join("")
+    : '<p class="muted">No menus here yet.</p>';
 }
-views[6]=()=>'<section class="intro"><small>SUPPORT US &nbsp; / &nbsp; MESS+</small><h2>What’s on the mess menu?</h2><p>Scan one meal, check the dishes and get ideas for what to add.</p></section>'+(user?'<div class="columns">'+menuForm()+'<aside class="sheet"><h3>My menus · '+s.entries.length+'</h3>'+btn('New entry','newEntry')+'<div class="archive">'+archive(s.entries,false)+'</div><hr><h3>Shared by students</h3><small>Unverified contributions · review before using</small><div class="archive">'+archive(s.sharedEntries,true)+'</div></aside></div>':panel('<h3>Save a menu to your account</h3><p>Sign in to scan photos, share menus or train on your observed counts. Guest mode still supports manual menu editing.</p>'+btn('Sign in','account','primary')+' '+btn('Create account','register')))
-buttons.newEntry=()=>{startDraft();scrollTo(0,0)}
-buttons.edit=i=>{startDraft(s.entries[i]);scrollTo(0,0)}
-buttons.copy=i=>{startDraft({...s.sharedEntries[i],shared:false,count:null});scrollTo(0,0)}
-buttons.remove=async i=>{
- const x=s.entries[i]
- if(!confirm('Remove this menu and its training count?'))return
- Object.assign(s,await api('remove',x));startDraft();training=null
- delete s.menus[[x.hostel,weekday(x.date),x.meal].join('/')]
+views[6] = () =>
+  '<section class="intro"><small>SUPPORT US &nbsp; / &nbsp; MESS+</small><h2>What’s on the mess menu?</h2><p>Scan one meal, check the dishes and get ideas for what to add.</p></section>' +
+  (user
+    ? '<div class="columns">' +
+      menuForm() +
+      '<aside class="sheet"><h3>My menus · ' +
+      s.entries.length +
+      "</h3>" +
+      btn("New entry", "newEntry") +
+      '<div class="archive">' +
+      archive(s.entries, false) +
+      '</div><hr><h3>Shared by students</h3><small>Unverified contributions · review before using</small><div class="archive">' +
+      archive(s.sharedEntries, true) +
+      "</div></aside></div>"
+    : panel(
+        "<h3>Save a menu to your account</h3><p>Sign in to scan photos, share menus or train on your observed counts. Guest mode still supports manual menu editing.</p>" +
+          btn("Sign in", "account", "primary") +
+          " " +
+          btn("Create account", "register"),
+      ));
+buttons.newEntry = () => {
+  startDraft();
+  scrollTo(0, 0);
+};
+buttons.edit = (i) => {
+  startDraft(s.entries[i]);
+  scrollTo(0, 0);
+};
+buttons.copy = (i) => {
+  startDraft({ ...s.sharedEntries[i], shared: false, count: null });
+  scrollTo(0, 0);
+};
+buttons.remove = async (i) => {
+  const x = s.entries[i];
+  if (!confirm("Remove this menu and its training count?")) return;
+  Object.assign(s, await api("remove", x));
+  startDraft();
+  training = null;
+  delete s.menus[[x.hostel, weekday(x.date), x.meal].join("/")];
+};
+async function applyEntry(row) {
+  const result = await api("forecast", row);
+  const moved = s.hostel !== row.hostel;
+  s.hostel = row.hostel;
+  s.day = weekday(row.date);
+  s.meal = row.meal;
+  hooks.forEach((h) => {
+    if (moved) h("hostel");
+    h("meal");
+  });
+  const key = predict().key;
+  s.menus[key] = row.menu;
+  training = { key, date: row.date, ...result };
+  startDraft(row);
+  buttons.page(1);
 }
-async function applyEntry(row){
- const result=await api('forecast',row)
- s.hostel=row.hostel;s.day=weekday(row.date);s.meal=row.meal
- hooks.forEach(h=>{h('hostel');h('meal')})
- const key=predict().key
- s.menus[key]=row.menu
- training={key,date:row.date,...result}
- startDraft(row)
- buttons.page(1)
-}
-buttons.use=i=>applyEntry(s.entries[i])
-document.addEventListener('change',async e=>{
- if(e.target.name!=='photo')return
- const file=e.target.files[0],form=e.target.form
- if(!file)return
- const status=$('#scanStatus'),submit=form.querySelector('button')
- if(file.size>5242880){status.textContent='Please select a file under 5 MB.';return}
- clearPreview()
- const preview=$('#preview')
- preview.src=previewURL=URL.createObjectURL(file);preview.hidden=false
- status.textContent='Reading the menu locally…'
- submit.disabled=true;e.target.disabled=true;form.elements.menu.disabled=true
- form.elements.count.value=''
- form.querySelector('input[required][type=checkbox]').checked=false
- try{
- const {text,confidence}=await api('scan',file)
- form.elements.menu.value=text.slice(0,600)
- status.textContent=(text?'OCR confidence '+confidence+'%. Check each dish.':'No readable text. Enter the menu below.')+(text.length>600?' First 600 characters shown.':'')
- }catch(err){status.textContent=err.message}
- finally{submit.disabled=false;e.target.disabled=false;form.elements.menu.disabled=false}
-})
-document.addEventListener('submit',async e=>{
- const form=e.target
- if(form.id!=='contribution')return
- e.preventDefault()
- const submit=form.querySelector('button'),error=$('#formError')
- submit.disabled=true
- try{
- const fields=new FormData(form)
- const row={hostel:fields.get('hostel'),meal:fields.get('meal'),date:fields.get('date'),menu:fields.get('menu').trim(),count:fields.get('count')===''?null:Number(fields.get('count')),shared:fields.has('shared')}
- const old=s.entries.find(x=>x.hostel===row.hostel&&x.date===row.date&&x.meal===row.meal)
- if(old&&!confirm('Replace this saved meal and its observation?'))return
- Object.assign(s,await api('menu',row))
- await applyEntry(row);draw()
- }catch(err){error.textContent=err.message}
- finally{submit.disabled=false}
-})
+buttons.use = (i) => applyEntry(s.entries[i]);
+document.addEventListener("change", async (e) => {
+  if (e.target.name !== "photo") return;
+  const file = e.target.files[0],
+    form = e.target.form;
+  if (!file) return;
+  const status = $("#scanStatus"),
+    submit = form.querySelector("button");
+  if (file.size > 5242880) {
+    status.textContent = "Please select a file under 5 MB.";
+    return;
+  }
+  clearPreview();
+  const preview = $("#preview");
+  preview.src = previewURL = URL.createObjectURL(file);
+  preview.hidden = false;
+  status.textContent = "Reading the menu locally…";
+  submit.disabled = true;
+  e.target.disabled = true;
+  form.elements.menu.disabled = true;
+  form.elements.count.value = "";
+  form.querySelector("input[required][type=checkbox]").checked = false;
+  try {
+    const { text, confidence } = await api("scan", file);
+    form.elements.menu.value = text.slice(0, 600);
+    status.textContent =
+      (text
+        ? "OCR confidence " + confidence + "%. Check each dish."
+        : "No readable text. Enter the menu below.") +
+      (text.length > 600 ? " First 600 characters shown." : "");
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    submit.disabled = false;
+    e.target.disabled = false;
+    form.elements.menu.disabled = false;
+  }
+});
+document.addEventListener("submit", async (e) => {
+  const form = e.target;
+  if (form.id !== "contribution") return;
+  e.preventDefault();
+  const submit = form.querySelector("button"),
+    error = $("#formError");
+  submit.disabled = true;
+  try {
+    const fields = new FormData(form);
+    const row = {
+      hostel: fields.get("hostel"),
+      meal: fields.get("meal"),
+      date: fields.get("date"),
+      menu: fields.get("menu").trim(),
+      count: fields.get("count") === "" ? null : Number(fields.get("count")),
+      shared: fields.has("shared"),
+    };
+    const old = s.entries.find(
+      (x) =>
+        x.hostel === row.hostel && x.date === row.date && x.meal === row.meal,
+    );
+    if (old && !confirm("Replace this saved meal and its observation?")) return;
+    Object.assign(s, await api("menu", row));
+    await applyEntry(row);
+    draw();
+  } catch (err) {
+    error.textContent = err.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 const budgetTool = tool;
 tool = () => budgetTool() + btn("Swiggy MCP", "connect", "connect");
