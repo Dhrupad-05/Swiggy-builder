@@ -76,6 +76,15 @@ try {
       await click("page:2");
       await p.locator("[data-key=now]").fill("20:25");
       await check("Too close to curfew");
+      await p.locator("[data-key=zone]").selectOption("Hostel hub");
+      await check("University pass required");
+      await p.locator("summary").click();
+      await click("permit");
+      await check("Leave at");
+      await p.locator("[data-key=zone]").selectOption("Main gate");
+      await click("pool");
+      await check("5 slots left");
+      await click("pool");
       await click("safe");
       await check("Leave at");
       await click("safe");

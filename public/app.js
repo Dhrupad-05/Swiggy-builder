@@ -487,6 +487,8 @@ init({
   zone: "Main gate",
   permit: false,
   slots: 5,
+  reserved: {},
+  delay: 0,
   safe: false,
 });
 const timing = (d) => M.gate(s, d.eta);
@@ -507,6 +509,7 @@ const gateText = (g) =>
       g.leave +
       " · Collect " +
       g.arrival +
+      (s.pool ? " · " + g.free + " slots left" : "") +
       "</span>";
 const settings = () =>
   '<div class="fields">' +
@@ -519,8 +522,9 @@ const settings = () =>
   btn("Shared 15-min slots", "pool", s.pool ? "on" : "") +
   " " +
   btn("Only feasible meals", "safe", s.safe ? "on" : "") +
+  (s.pool ? field("Extra wait (minutes)", "delay", [0, 15, 30]) : "") +
   "</p><details><summary>University desk · simulated access</summary>" +
-  number("Remaining shared rider slots", "slots", 0, 10) +
+  number("Capacity per shared window", "slots", 0, 10) +
   btn(s.permit ? "Revoke hub pass" : "Approve hub pass", "permit") +
   "</details>";
 locationText = () => "KIIT · " + s.hostel + " · " + s.zone;
@@ -536,6 +540,9 @@ allow = (d) => !s.safe || !timing(d).reason;
 views[2] = () =>
   "<h2>GateSync</h2>Plan collection with a 5-minute arrival buffer and a 2-minute walking buffer." +
   panel(settings()) +
+  (s.safe && !M.menu.some(allow)
+    ? "<p class=warn>No feasible pickup. Check the pass, slot or cutoff.</p>"
+    : "") +
   "<h3>Pickup planner · " +
   s.zone +
   "</h3>" +
@@ -566,11 +573,15 @@ extra = () =>
 block = () => cartGate().reason;
 receipt = () => {
   const g = cartGate();
-  if (s.pool) s.slots--;
+  if (s.pool) s.reserved[g.slot] = (s.reserved[g.slot] || 0) + 1;
   let code = String(Math.floor(1000 + Math.random() * 9000));
   return {
     code,
     pickup:
+      s.day +
+      " · " +
+      s.hostel +
+      " · " +
       s.zone +
       " · Leave " +
       g.leave +

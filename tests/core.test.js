@@ -81,3 +81,19 @@ test("Slot backtest only predicts unseen weeks", () => {
     null,
   );
 });
+test("Shared capacity is scoped to pickup day, time and zone", () => {
+  const s = {
+    day: "Thu",
+    zone: "Main gate",
+    now: "20:00",
+    walk: 6,
+    curfew: "21:00",
+    pool: true,
+    slots: 1,
+    reserved: { "Thu/Main gate/20:30": 1 },
+  };
+  assert.equal(m.gate(s, 20).free, 0);
+  assert.equal(m.gate({ ...s, delay: "15" }, 20).reason, "");
+  assert.equal(m.gate({ ...s, day: "Sat" }, 20).free, 1);
+  assert.ok(m.gate({ ...s, delay: "30" }, 20).reason);
+});

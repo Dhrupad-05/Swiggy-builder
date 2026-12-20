@@ -100,19 +100,29 @@ export const clock = (n) =>
 export function gate(s, eta) {
   const now = minutes(s.now),
     early = now + eta,
-    arrival = s.pool ? Math.ceil(early / 15) * 15 : early;
+    arrival = s.pool
+      ? Math.ceil(early / 15) * 15 + Number(s.delay || 0)
+      : early;
+  const slot = [s.day, s.zone, clock(arrival)].join("/");
+  const free = s.slots - (s.reserved?.[slot] || 0);
   const leave = arrival - s.walk - 2;
   const reason =
     s.zone === "Hostel hub" && !s.permit
       ? "University pass required. Choose the main gate."
-      : s.pool && s.slots <= 0
+      : s.pool && free <= 0
         ? "No rider slots left. Try direct pickup."
         : arrival + 5 > minutes(s.curfew)
           ? "Too close to curfew. Choose an earlier time."
           : leave < now
             ? "Too little walking time. Choose a later slot."
             : "";
-  return { reason, arrival: clock(arrival), leave: clock(leave) };
+  return {
+    reason,
+    arrival: clock(arrival),
+    leave: clock(leave),
+    slot,
+    free: Math.max(0, free),
+  };
 }
 export function over(total, limit) {
   return Math.max(0, total - limit);
