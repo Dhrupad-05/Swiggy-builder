@@ -103,7 +103,13 @@ try {
       await click("lock");
       await click("page:4");
       await check("Capacity exceeded");
+      await p.locator("[data-key=quoteSort]").selectOption("Total price");
       await click("reserve:0");
+      await click("cancel");
+      await click("reserve:0");
+      const dl = p.waitForEvent("download");
+      await click("exportQuote");
+      assert.equal((await dl).suggestedFilename(), "Campus-quote.txt");
       await click("event");
       await click("event");
       await click("review");

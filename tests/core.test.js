@@ -111,3 +111,17 @@ test("Budget repairs preserve vegetarian meals, check curfew and respect equalit
   assert.ok(fixes.slice(1).every((x) => m.menu[x.act.split(":")[1]].veg));
   assert.deepEqual(m.rescue({ ...s, limit: 10 }, false), []);
 });
+test("Catering quote reconciles at the 200 portion boundary", () => {
+  const s = {
+    v: 200,
+    n: 0,
+    reviews: {},
+    fund: 30000,
+    start: "09:00",
+    by: "13:00",
+  };
+  const x = m.quoteEvent(s, 0);
+  assert.equal(x.discount, 900);
+  assert.equal(m.quoteEvent({ ...s, v: 199 }, 0).discount, 0);
+  assert.match(m.quoteText({ ...x, ...s }), /Total ₹17400/);
+});

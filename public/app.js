@@ -669,6 +669,7 @@ init({
   v: 150,
   n: 100,
   fund: 30000,
+  quoteSort: "Rating",
   start: "10:30",
   by: "13:00",
   reviews: {},
@@ -680,7 +681,13 @@ const quotes = () =>
   M.partners
     .map((_, i) => M.quoteEvent(s, i))
     .sort(
-      (a, b) => Number(!!a.reason) - Number(!!b.reason) || b.score - a.score,
+      (a, b) =>
+        Number(!!a.reason) - Number(!!b.reason) ||
+        (s.quoteSort === "Total price"
+          ? a.total - b.total
+          : s.quoteSort === "Prep time"
+            ? a.prep - b.prep
+            : b.score - a.score),
     );
 buttons.reserve = (i) => {
   let x = M.quoteEvent(s, +i);
@@ -706,6 +713,16 @@ buttons.review = () => {
   s.event = null;
   s.thanks = true;
 };
+buttons.exportQuote = () => {
+  const blob = new Blob([M.quoteText(s.event)], {
+    type: "text/plain;charset=utf-8",
+  });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "Campus-quote.txt";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
 function booking(x) {
   return panel(
     "<h3>" +
@@ -722,6 +739,12 @@ function booking(x) {
       x.by +
       " · ₹" +
       x.total +
+      (x.vegUnit
+        ? "<details><summary>Price breakdown</summary><pre>" +
+          esc(M.quoteText(x)) +
+          "</pre></details>" +
+          btn("Download quote", "exportQuote")
+        : "") +
       "<p>Backup option · " +
       x.backup +
       "</p>" +
@@ -761,6 +784,7 @@ views[4] = () =>
           "</div>",
       )) +
   "<p>Same-day packages · 5% off food for 200+ meals · ₹300 delivery included. Sample event ratings.</p>" +
+  field("Compare by", "quoteSort", ["Rating", "Total price", "Prep time"]) +
   quotes()
     .map((x) =>
       panel(
@@ -776,7 +800,17 @@ views[4] = () =>
           x.prep +
           " min · up to " +
           x.cap +
-          " meals<p>" +
+          " meals<p>Veg ₹" +
+          x.vegUnit +
+          " · Non-veg ₹" +
+          x.nonVegUnit +
+          " · Bulk savings ₹" +
+          x.discount +
+          " · " +
+          (x.total <= s.fund
+            ? "₹" + (s.fund - x.total) + " remaining"
+            : "₹" + (x.total - s.fund) + " over budget") +
+          "</p><p>" +
           M.metrics
             .map((k, j) => k + " " + x.ratings[j].toFixed(1))
             .join(" · ") +

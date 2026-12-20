@@ -5,7 +5,7 @@ Run npm test and npm run test:ui (1280 and 390 px) at every gate. Check each lin
 - [x] M1 Forecast provenance and backtesting
 - [x] M2 Per-slot reservations and handoff
 - [x] M3 Explain price and recover a blocked cart
-- [ ] M4 Compare and export catering quotes
+- [x] M4 Compare and export catering quotes
 - [ ] M5 Prevent stale or duplicate offer claims
 - [ ] MCP Live result presentation and private-session checks
 - [ ] Release Clean installation and documentation

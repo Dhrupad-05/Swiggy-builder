@@ -171,6 +171,10 @@ export function quoteEvent(s, i) {
     ratings,
     count: count + reviews.length,
     qty,
+    vegUnit: v,
+    nonVegUnit: n,
+    discount: v * s.v + n * s.n + 300 - total,
+    delivery: 300,
     total,
     reason,
     prep,
@@ -246,4 +250,21 @@ export function rescue(s, veg) {
     .filter((x) => x.total <= s.limit)
     .sort((a, b) => a.total - b.total);
   return fixes.concat(choices.slice(0, 2));
+}
+export function quoteText(x) {
+  return [
+    "Campus catering · simulated estimate only",
+    x.name + " · " + x.venue + " by " + x.by,
+    "Vegetarian " + x.v + " × ₹" + x.vegUnit + " = ₹" + x.v * x.vegUnit,
+    "Non-vegetarian " +
+      x.n +
+      " × ₹" +
+      x.nonVegUnit +
+      " = ₹" +
+      x.n * x.nonVegUnit,
+    "Bulk discount −₹" + x.discount,
+    "Delivery ₹" + x.delivery,
+    "Total ₹" + x.total,
+    "Backup · " + x.backup,
+  ].join("\n");
 }
