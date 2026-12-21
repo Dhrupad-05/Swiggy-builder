@@ -96,3 +96,21 @@ test("Tool discovery and text fallback", async () => {
     "Sides",
   );
 });
+test("Token refresh state, invalidation, redaction and unsafe coordinates", () => {
+  const p = provider("http://localhost:3100/api/callback");
+  p.saveTokens({ expires_in: 1, refresh_token: "opaque" });
+  assert(p.expiresSoon());
+  p.saveTokens({ expires_in: 3600 });
+  assert.equal(p.tokens().refresh_token, "opaque");
+  p.invalidateCredentials("tokens");
+  assert(!p.tokens());
+  assert.throws(() =>
+    operation("food", "rice", "", { latitude: 90.1, longitude: 0 }),
+  );
+  assert(
+    !project("food", {
+      restaurants: [{ name: "X", imageUrl: "https://example.org/logo" }],
+    }).rows[0].image,
+  );
+  assert(!project("food", { restaurants: [{ name: "X" }] }).rows[0].point);
+});

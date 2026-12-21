@@ -326,6 +326,13 @@ document.onclick = async (e) => {
   }
   if (k === "lookup" || k === "connect" || k === "liveDish")
     return buttons[k](v);
+  if (k === "remote") {
+    buttons
+      .remote(v)
+      .then(draw)
+      .catch((e) => notice(e.message));
+    return;
+  }
   if (sending) return;
   try {
     const job = buttons[k](v);
@@ -1691,7 +1698,20 @@ buttons.remove = async (i) => {
   delete s.menus[[x.hostel, weekday(x.date), x.meal].join("/")];
 };
 async function applyEntry(row) {
-  const result = await api("forecast", row);
+  const result = await api("forecast", {
+    ...row,
+    ...Object.fromEntries(
+      ["pickup", "restaurant"].map((k) => [
+        k,
+        places.find(
+          (p) =>
+            p.kind === k &&
+            p.campus === building(row.hostel)?.campus &&
+            (k !== "pickup" || !s.pickupId || s.pickupId === p.id),
+        )?.id,
+      ]),
+    ),
+  });
   const moved = s.hostel !== row.hostel;
   s.hostel = row.hostel;
   s.day = weekday(row.date);
@@ -2233,7 +2253,10 @@ buttons.remote = async (op, extra = {}) => {
     const data = await r.json();
     if (job !== active || job.signal.aborted) return;
     if (!r.ok || data.unrecognised) {
-      status = data.error || "Unsupported response. No live data displayed.";
+      if (r.status === 401)
+        status = "Session expired. Reconnect from Swiggy MCP.";
+      else
+        status = data.error || "Unsupported response. No live data displayed.";
       return;
     }
     last = {

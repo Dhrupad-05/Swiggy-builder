@@ -2,6 +2,14 @@ import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
+const boundedFetch = (url, opts = {}) =>
+  fetch(url, {
+    ...opts,
+    signal: AbortSignal.any([
+      AbortSignal.timeout(12000),
+      ...(opts.signal ? [opts.signal] : []),
+    ]),
+  });
 const sessions = new Map();
 function clearExpired() {
   for (const [k, v] of sessions) if (v.until <= Date.now()) sessions.delete(k);
@@ -27,7 +35,20 @@ export function provider(redirectUrl) {
     },
     tokens: () => data.tokens,
     saveTokens: (v) => {
-      data.tokens = v;
+      data.tokens = {
+        ...v,
+        refresh_token: v.refresh_token ?? data.tokens?.refresh_token,
+      };
+      data.expiry = v.expires_in ? Date.now() + v.expires_in * 1000 : Infinity;
+    },
+    expiresSoon: () => data.expiry < Date.now() + 30000,
+    invalidateCredentials: (scope) => {
+      if (scope === "all" || scope === "tokens") {
+        delete data.tokens;
+        delete data.expiry;
+      }
+      if (scope === "all" || scope === "client") delete data.client;
+      if (scope === "all" || scope === "verifier") delete data.pkce;
     },
     redirectToAuthorization: (url) => {
       if (url.origin !== "https://mcp.swiggy.com") throw Error();
@@ -143,6 +164,7 @@ export async function bridge(req, res, url, port) {
     api = url.pathname.slice(5);
   try {
     if (api === "connect") {
+      throttle("connect" + req.socket.remoteAddress, 10);
       const key = randomUUID(),
         p = provider(origin + "/api/callback");
       const channel = param("channel") === "dineout" ? "dineout" : "food";
@@ -153,7 +175,7 @@ export async function bridge(req, res, url, port) {
         "Set-Cookie",
         "campusId=" + key + "; HttpOnly; SameSite=Lax; Path=/api; Max-Age=1800",
       );
-      await auth(p, { serverUrl, scope: "mcp:tools" });
+      await auth(p, { fetchFn: boundedFetch, serverUrl, scope: "mcp:tools" });
       if (!p.redirect()) throw Error();
       return go(p.redirect());
     }
@@ -175,8 +197,11 @@ export async function bridge(req, res, url, port) {
         return json(400, { error: "Invalid sign-in response" });
       p.state();
       session.ready =
-        (await auth(p, { serverUrl, authorizationCode: param("code") })) ===
-        "AUTHORIZED";
+        (await auth(p, {
+          fetchFn: boundedFetch,
+          serverUrl,
+          authorizationCode: param("code"),
+        })) === "AUTHORIZED";
       return go(session.ready ? "/?linked" : "/?failed");
     }
     if (
@@ -194,24 +219,39 @@ export async function bridge(req, res, url, port) {
         return json(413, { error: "Request too large" });
     }
     throttle("reads" + id, 30);
+    if (session.busy)
+      return json(429, { error: "A lookup is still running. Retry shortly." });
     const params = JSON.parse(raw);
+    if (!params || Array.isArray(params) || typeof params !== "object")
+      return json(400, { error: "Invalid request." });
     const { op, q, addressId } = params;
     const start = Date.now();
     if (channel !== (op === "dineout" ? "dineout" : "food")) throw Error();
     const [tool] = operation(op, q, addressId, params);
+    session.busy = true;
     const client = new Client({ name: "campus-food", version: "1.0.0" });
     try {
+      if (
+        p.expiresSoon() &&
+        (!p.tokens()?.refresh_token ||
+          (await auth(p, { serverUrl, fetchFn: boundedFetch })) !==
+            "AUTHORIZED")
+      ) {
+        session.ready = false;
+        return json(401, { error: "Session expired. Reconnect." });
+      }
       await client.connect(
         new StreamableHTTPClientTransport(new URL(serverUrl), {
           authProvider: p,
-          fetch: (url, opts) =>
-            fetch(url, { ...opts, signal: AbortSignal.timeout(9000) }),
+          fetch: boundedFetch,
         }),
       );
       const data = project(
         op,
         await callReadOnly(client, op, q, addressId, params),
       );
+      if (sessions.get(id) !== session || session.until <= Date.now())
+        return json(401, { error: "Session expired." });
       return json(200, {
         ...data,
         tool,
@@ -219,6 +259,7 @@ export async function bridge(req, res, url, port) {
         at: new Date().toISOString(),
       });
     } finally {
+      session.busy = false;
       await client.close();
     }
   } catch (e) {
@@ -232,7 +273,9 @@ export async function bridge(req, res, url, port) {
       rejected: "Provider rejected request.",
       TimeoutError: "Request timed out.",
     }[e.message];
-    const code = e.status || e.code;
+    const code =
+      e.status || e.code || (e.name === "UnauthorizedError" ? 401 : 0);
+    if (session && code === 401) session.ready = false;
     return json(code === 429 ? 429 : 401 === code ? 401 : reason ? 400 : 502, {
       error:
         code === 429
@@ -311,8 +354,7 @@ function categoryRows(c) {
 // Project only fields used by the display. Never forward raw account or payment data.
 export function project(op, payload) {
   const roots = Array.isArray(payload) ? payload : [payload];
-  if (roots.some((x) => x?.success === false))
-    throw Error("Service rejected lookup");
+  if (roots.some((x) => x?.success === false)) throw Error("rejected");
   const objects = roots
     .map((x) => x?.data?.data ?? x?.data ?? x)
     .filter((x) => x && typeof x === "object");
@@ -322,12 +364,17 @@ export function project(op, payload) {
     const amount = cart.pricing?.to_pay ?? cart.to_pay;
     return {
       rows: (cart.items || []).map((x) => ({
-        name: x.name,
+        name: scalar(x.name),
         detail: "Quantity " + x.quantity,
       })),
       to_pay:
         typeof amount === "object"
-          ? { currency: amount?.currency, rupees: amount?.rupees }
+          ? {
+              currency: scalar(amount?.currency),
+              rupees: Number.isFinite(amount?.rupees)
+                ? amount.rupees
+                : undefined,
+            }
           : amount,
     };
   }

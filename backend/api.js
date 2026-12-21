@@ -21,6 +21,8 @@ const slot = {
   meal: z.enum(["Breakfast", "Lunch", "Dinner"]),
 };
 const menuSchema = z.object({
+  pickup: z.string().optional(),
+  restaurant: z.string().optional(),
   ...slot,
   shared: z.boolean().default(false),
   date: z.iso.date(),
@@ -413,6 +415,7 @@ export async function campus(req, res, op) {
       fail(400, "Invalid request.");
     if (login)
       return json(200, await authenticate(db, req, res, op, body, token));
+    if (op === "manage" || op === "feedback") throttle(op + student.id, 40);
     if (op === "forecast") throttle("forecast" + student.id, 60);
     db.exec("BEGIN IMMEDIATE");
     let result;

@@ -31,7 +31,21 @@ export function evaluate(history, target, binary) {
     (binary && new Set(train.map((x) => x.count)).size < 2)
   )
     return cold;
-  const model = binary ? classifier : fit;
+  // Construct past-only averages separately within each split.
+  const lag = (r, history) => {
+    const earlier = history.filter((x) => x.date < r.date && x.meal === r.meal);
+    return {
+      ...r,
+      prior: earlier.length
+        ? Math.round(mean(earlier.map((x) => x.count)) * (binary ? 4 : 0.1))
+        : null,
+    };
+  };
+  const fitModel = binary ? classifier : fit;
+  const model = (history) => {
+    const predictor = fitModel(history.map((r) => lag(r, history)));
+    return (row) => predictor(lag(row, history));
+  };
   const f = model(train),
     prior = mean(train.map((x) => x.count));
   const y = test.map((x) => x.count),
@@ -136,6 +150,17 @@ export function models(db, user, target) {
     const id =
       personal || objective === "hostel" ? target.hostel : target[objective];
     if (!id) continue;
+    const loc = db
+      .prepare(
+        "SELECT p.campus,p.kind,c.university,h.cell FROM places p JOIN campuses c ON c.id=p.campus LEFT JOIN h3_cells h ON h.place=p.id AND res=9 WHERE p.id=?",
+      )
+      .get(id);
+    if (
+      !loc ||
+      loc.campus !== context.campus ||
+      (!personal && loc.kind !== objective)
+    )
+      continue;
     const rows = personal
       ? signals.map((r) => ({ ...r, count: JSON.parse(r.body)[objective] }))
       : db
@@ -147,11 +172,7 @@ export function models(db, user, target) {
       ...r,
       ...(personal ? context : JSON.parse(r.context)),
     }));
-    const result = evaluate(
-      data,
-      { ...target, ...(personal ? context : {}), hostel: id },
-      personal,
-    );
+    const result = evaluate(data, { ...target, ...loc, hostel: id }, personal);
     output[objective] = result;
     if (result.metrics)
       db.prepare("INSERT OR REPLACE INTO models VALUES(?,?,?,?,?,?,?,?)").run(
@@ -174,6 +195,7 @@ export function models(db, user, target) {
             "meal",
             "weekday",
             "period",
+            "prior",
             "dish",
             "event",
             "weather",
