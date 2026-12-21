@@ -1,3 +1,4 @@
+import { spatial } from "./spatial.js";
 import { migrate } from "./registry.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
@@ -17,5 +18,6 @@ export function open(file = process.env.CAMPUS_DB || ".data/campus.sqlite") {
  CREATE TABLE IF NOT EXISTS budgets(user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,ceiling INTEGER NOT NULL,locked INTEGER NOT NULL);
 `);
   migrate(db);
+  spatial(db);
   return db;
 }

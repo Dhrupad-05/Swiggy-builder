@@ -29,7 +29,7 @@ createServer(async (req, res) => {
     const files = {
       "leaflet.js": "leaflet/dist/leaflet.js",
       "leaflet.css": "leaflet/dist/leaflet.css",
-      "h3.js": "h3-js/dist/h3-js.umd.js",
+      "h3.js": "h3-js/dist/browser/h3-js.es.js",
     };
     const data = await readFile(
       files[file] ? "node_modules/" + files[file] : "public/" + file,

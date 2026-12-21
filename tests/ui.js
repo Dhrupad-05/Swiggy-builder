@@ -182,9 +182,15 @@ try {
       );
       await click("page:7");
       await p.locator("#atlas .dot").first().waitFor();
+      await p.locator("#resolution").selectOption("10");
+      await check("Centre cell");
       await p.locator("#where").fill("kp-7c");
       await check("KP 7C");
-      await p.locator("#placeList .row").filter({hasText:"KP 7C"}).locator("button").click();
+      await p
+        .locator("#placeList .row")
+        .filter({ hasText: "KP 7C" })
+        .locator("button")
+        .click();
       await check("KP 7C");
       await click("page:7");
       await p.evaluate(() =>

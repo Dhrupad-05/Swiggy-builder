@@ -1,3 +1,4 @@
+import {cellToChildren} from "h3-js"
 import { open } from "../backend/database.js";
 import { directory, resolve, ingest } from "../backend/registry.js";
 import test from "node:test";
@@ -30,4 +31,27 @@ test("Overlaps, poor accuracy and remote positions require correction", () => {
   assert.equal(nearby([], [0, 0], 90).confidence, "Low accuracy");
   assert(!valid([null, 0]));
   assert.equal(nearby(kiit.places, [0, 0]).points.length, 0);
+});
+import { cellInfo } from "../backend/spatial.js";
+test("Grid hierarchy, index and privacy threshold", () => {
+  const db = open(":memory:");
+  const point = kiit.places[1].point,
+    x = cellInfo(point, 9);
+  assert(cellToChildren(x.parent,9).includes(x.cell));assert.notEqual(x.parent,cellInfo(point,8).cell);
+  assert(x.neighbors.includes(x.cell));
+  assert.equal(db.prepare("SELECT count(*) n FROM h3_cells").get().n, 270);
+  for (let i = 1; i <= 5; i++) {
+    db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(i, String(i), "", "");
+    db.prepare("INSERT INTO signals VALUES(?,?,?,?,?,1)").run(
+      i,
+      "kn101",
+      "2025-01-01",
+      "Dinner",
+      '{"purchase":1}',
+    );
+    assert.equal(
+      db.prepare("SELECT * FROM demand_aggregates").all().length,
+      Number(i === 5),
+    );
+  }
 });

@@ -1,3 +1,4 @@
+import { indexPlace } from "./spatial.js";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import kinks from "@turf/kinks";
@@ -100,13 +101,11 @@ export function ingest(db, raw) {
       precision: p.point ? "navigation pin" : "unknown",
       confidence: p.legacy ? "unknown" : "source listed",
     };
-    db.prepare("INSERT OR REPLACE INTO places VALUES(?,?,?,?,?)").run(
-      id,
-      c.id,
-      kind,
-      name,
-      JSON.stringify(info),
-    );
+    db.prepare(
+      "INSERT INTO places VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,info=excluded.info",
+    ).run(id, c.id, kind, name, JSON.stringify(info));
+    if (db.prepare("PRAGMA user_version").get().user_version >= 5)
+      indexPlace(db, id, p.point);
   }
 }
 export const directory = (db) =>

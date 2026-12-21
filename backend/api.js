@@ -328,6 +328,15 @@ export async function campus(req, res, op) {
       .end(JSON.stringify(payload));
   try {
     const { student, token } = current(db, req);
+    if (op === "density" && req.method === "GET")
+      return json(
+        200,
+        db
+          .prepare(
+            "SELECT cell,month,purchases FROM demand_aggregates WHERE month=strftime('%Y-%m','now','+330 minutes')",
+          )
+          .all(),
+      );
     if (op === "directory" && req.method === "GET")
       return json(200, directory(db));
     if (op === "me" && req.method === "GET")

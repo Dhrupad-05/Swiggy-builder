@@ -1,3 +1,4 @@
+const hex = await import("./grid.js").catch(() => null);
 import { mount } from "./map.js";
 import { api, authentication, notice, weekday } from "./client.js";
 let profile;
@@ -201,6 +202,13 @@ function draw() {
       updateFix(p, 0, "Map pin");
     },
     esc,
+    (map, L, slot) => {
+      api("density")
+        .catch(() => [])
+        .then((rows) => {
+          if (slot.isConnected) hex?.grid(map, L, slot, rows);
+        });
+    },
   );
   $("nav").scrollLeft = left;
   document
@@ -1522,7 +1530,13 @@ tabs.push("Campus Map");
 buttons.location = () => buttons.page(7);
 function updateFix(p, accuracy, label, stamp = Date.now()) {
   if (!valid(p)) throw Error("Check latitude and longitude.");
-  fix = { point: p, accuracy, label, stamp, ...nearby(places, p, accuracy) };
+  fix = {
+    point: p,
+    accuracy,
+    label,
+    stamp,
+    ...nearby(hex?.candidates(places, p) || places, p, accuracy),
+  };
   geoMessage =
     label +
     " · " +

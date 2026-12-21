@@ -26,7 +26,7 @@ Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, det
 - [x] M8 Migrate menus to stable campus IDs and import KIIT directory · Node and both responsive suites passed
 - [x] M9 Confirm nearby campuses and preserve independent delivery destinations · Node and both responsive suites passed
 - [x] M10 Add local Leaflet maps with clustering and optional street tiles · Node and both responsive suites passed
-- [ ] M11 
+- [x] M11 Index H3 cells and suppress low participation demand layers · Node and both responsive suites passed
 - [ ] M12 
 - [ ] M13 
 - [ ] M14 
