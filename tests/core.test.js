@@ -145,3 +145,21 @@ test("Browser previews match Python checkout inputs", () => {
   assert.deepEqual(m.menu, demo.menu);
   assert.deepEqual(m.partners, demo.partners);
 });
+test("Hostel Group Orders splits fees and matches combined total", () => {
+  const gb = m.groupBill(
+    [
+      { name: "You", room: "Host", items: { 0: 1 } },
+      { name: "Aarav", room: "304", items: { 5: 1 } },
+      { name: "Riya", room: "312", items: { 8: 1 } },
+    ],
+    true,
+    true,
+  );
+  assert.equal(gb.shop, "Curry House");
+  assert.equal(gb.shares.length, 3);
+  assert.equal(
+    gb.shares.reduce((a, s) => a + s.pay, 0),
+    gb.bill.total,
+  );
+  assert.ok(gb.savedVsSolo > 0);
+});

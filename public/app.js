@@ -155,7 +155,7 @@ function cart() {
  })
    .map(([key, v]) => `<div class="row">${key}<b>₹${v}</b></div>`)
    .join("")}
- ${extra(b)}<p class="warn">${block(b)}</p>${btn("Place demo order · ₹" + b.total, "order", "primary", !!block(b))}`) +
+ ${extra(b)}<p class="warn">${block(b)}</p><div class="row wrap">${btn("Place demo order · ₹" + b.total, "order", "primary", !!block(b))}${btn("Split with Hostel Group →", "toGroup")}</div><small>Pool with wingmates in ${placeName(state.hostel)} to split delivery &amp; platform fees.</small>`) +
     history()
   );
 }
@@ -185,7 +185,7 @@ function draw() {
   const left = $("nav")?.scrollLeft || 0;
   if (!user) localStorage.campus = JSON.stringify(state);
   $("header").innerHTML =
-    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Demo cart · " + sum(), "cart", "primary")}</div><nav>${[0, 1, 7, 2, 3, 4, 5, 6].map((i) => btn(tabs[i], "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
+    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Demo cart · " + sum(), "cart", "primary")}</div><nav>${[0, 1, 7, 2, 3, 4, 5, 8, 6].map((i) => btn(tabs[i], "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
   $("main").innerHTML =
     (page === 0 || page === 5 ? destinationBanner() : "") +
     views[page]() +
@@ -2408,6 +2408,188 @@ function providerView(dine) {
       : "<small>Simulated catalogue &amp; checkout</small>" + offline[+dine]())
   );
 }
+tabs.push("Group Orders");
+function ensureGroup() {
+  if (!state.group || !Array.isArray(state.group.members)) {
+    state.group = {
+      closesIn: 10,
+      offer: false,
+      members: [
+        { name: "You", room: "Host", items: { 0: 1 }, paid: true },
+        { name: "Aarav", room: "Room 304", items: { 5: 1 }, paid: false },
+        { name: "Riya", room: "Room 312", items: { 8: 1 }, paid: false },
+      ],
+    };
+  }
+  return state.group;
+}
+views[8] = () => {
+  const g = ensureGroup();
+  const gb = M.groupBill(g.members, g.offer, true);
+  const dishes = gb.shop ? M.menu.filter((d) => d.shop === gb.shop) : M.menu;
+  const hostelLabel = placeName(s.hostel);
+  return (
+    `<section class="card"><h2>Hostel Group Orders &amp; Bill Splitting</h2>` +
+    `<p><b>${hostelLabel} shared cart</b> · ${gb.shop ? `Kitchen: <b>${esc(gb.shop)}</b> · ` : ""}Closes in <b>${g.closesIn} mins</b></p>` +
+    `<div class="bar">` +
+    [5, 10, 15, 20]
+      .map((m) =>
+        btn("Closes in " + m + "m", "groupClose:" + m, g.closesIn === m ? "on" : ""),
+      )
+      .join("") +
+    btn("Copy WhatsApp invite", "groupInvite", "primary") +
+    btn("Clear group", "clearGroup") +
+    `</div></section>` +
+    `<section class="card"><h3>Wingmates in this cart (${g.members.length})</h3>` +
+    (!g.members.length
+      ? "<p>No wingmates yet. Add yourself or a roommate below.</p>"
+      : g.members
+          .map((m, mi) => {
+            const entries = Object.entries(m.items || {}).filter(([, q]) => q > 0);
+            return (
+              `<div class="row wrap" style="padding:8px 0;border-bottom:1px solid #eee">` +
+              `<div><b>${esc(m.name)}</b>${m.room ? ` <small>(${esc(m.room)})</small>` : ""}` +
+              (entries.length
+                ? entries
+                    .map(([k, q]) => {
+                      const d = M.menu[k];
+                      return `<div class="row" style="gap:8px;margin-top:4px"><span>${esc(d.name)} · ₹${d.price} × ${q} = ₹${d.price * q}</span><span class="step">${btn("−", `groupItemMinus:${mi}-${k}`)}${q}${btn("+", `groupItemPlus:${mi}-${k}`, "", q >= 20)}</span></div>`;
+                    })
+                    .join("")
+                : "<br><small>No items yet</small>") +
+              `</div><div>${btn(m.paid ? "Paid ✓" : "Mark paid", "groupPaid:" + mi, m.paid ? "on" : "")} ${btn("Remove", "groupRemove:" + mi)}</div></div>`
+            );
+          })
+          .join("")) +
+    `<hr><h4>Add roommate / item</h4>` +
+    `<div class="row wrap">` +
+    `<input id="grpName" placeholder="Friend name (e.g. Kabir)" style="min-width:150px">` +
+    `<input id="grpRoom" placeholder="Room (e.g. 308)" style="min-width:110px">` +
+    `<select id="grpDish">${dishes.map((d) => `<option value="${d.id}">${esc(d.name)} (${esc(d.shop)} · ₹${d.price})</option>`).join("")}</select>` +
+    btn("Add to group cart", "groupAddMember", "primary") +
+    `</div></section>` +
+    `<section class="card"><h3>Automatic Bill Split</h3>` +
+    (!gb.bill.total
+      ? "<p>Add at least one item to calculate the split.</p>"
+      : `<p><b>Combined savings:</b> ₹${gb.savedVsSolo} saved together vs ordering alone</p>` +
+        btn(
+          g.offer ? "Remove CAMPUS20" : "Apply CAMPUS20 · ₹20 off food ≥ ₹100",
+          "groupOffer",
+        ) +
+        Object.entries({
+          Food: gb.bill.food,
+          Packaging: gb.bill.pack,
+          Delivery: gb.bill.delivery,
+          Platform: gb.bill.fee,
+          "GST (sample)": gb.bill.gst,
+          Discount: -gb.bill.discount,
+          Total: gb.bill.total,
+        })
+          .map(([k, v]) => `<div class="row">${k}<b>₹${v}</b></div>`)
+          .join("") +
+        `<hr><h4>Exact share to pay</h4>` +
+        gb.shares
+          .map(
+            (sh) =>
+              `<div class="row"><span><b>${esc(sh.name)}</b>${sh.room ? ` (${esc(sh.room)})` : ""}<br><small>Food ₹${sh.food} + Shared fees ₹${sh.feeShare} · Saved ₹${sh.saved}</small></span><b>₹${sh.pay} ${sh.paid ? "✓" : ""}</b></div>`,
+          )
+          .join("") +
+        `<hr>${btn("Place group demo order · ₹" + gb.bill.total, "groupOrder", "primary")}`) +
+    `</section>`
+  );
+};
+Object.assign(buttons, {
+  toGroup: () => {
+    const g = ensureGroup();
+    const cartKeys = Object.keys(state.cart);
+    if (cartKeys.length) {
+      const shop = M.menu[cartKeys[0]].shop;
+      const gb = M.groupBill(g.members, g.offer, true);
+      if (gb.shop && gb.shop !== shop) {
+        g.members = [{ name: "You", room: "Host", items: { ...state.cart }, paid: true }];
+      } else {
+        const you = g.members.find((m) => m.name === "You");
+        if (you) you.items = { ...state.cart };
+        else g.members.unshift({ name: "You", room: "Host", items: { ...state.cart }, paid: true });
+      }
+      g.offer = !!state.offer;
+    }
+    dialog.close();
+    page = 8;
+    scrollTo(0, 0);
+  },
+  groupClose: (m) => {
+    ensureGroup().closesIn = +m;
+  },
+  groupInvite: async () => {
+    const g = ensureGroup();
+    const gb = M.groupBill(g.members, g.offer, true);
+    const msg = `Anyone in ${placeName(s.hostel)} ordering${gb.shop ? " from " + gb.shop : ""}? Join my Swiggy Campus group cart (closes in ${g.closesIn} mins) to split delivery & platform fees!`;
+    try {
+      await navigator.clipboard.writeText(msg);
+      notice("WhatsApp invite copied: " + msg);
+    } catch {
+      notice(msg);
+    }
+  },
+  groupAddMember: () => {
+    const g = ensureGroup();
+    const name = ($("#grpName")?.value || "").trim() || "Friend " + (g.members.length + 1);
+    const room = ($("#grpRoom")?.value || "").trim();
+    const dishId = +$("#grpDish")?.value;
+    if (!Number.isFinite(dishId) || !M.menu[dishId]) return;
+    const existing = g.members.find(
+      (m) => m.name.toLowerCase() === name.toLowerCase() && m.room === room,
+    );
+    if (existing) {
+      existing.items[dishId] = Math.min(20, (existing.items[dishId] || 0) + 1);
+    } else {
+      g.members.push({ name, room, items: { [dishId]: 1 }, paid: false });
+    }
+  },
+  groupItemPlus: (v) => {
+    const [mi, k] = v.split("-").map(Number);
+    const m = ensureGroup().members[mi];
+    if (m) m.items[k] = Math.min(20, (m.items[k] || 0) + 1);
+  },
+  groupItemMinus: (v) => {
+    const [mi, k] = v.split("-").map(Number);
+    const m = ensureGroup().members[mi];
+    if (!m) return;
+    m.items[k] = (m.items[k] || 0) - 1;
+    if (m.items[k] <= 0) delete m.items[k];
+  },
+  groupRemove: (mi) => {
+    ensureGroup().members.splice(+mi, 1);
+  },
+  groupPaid: (mi) => {
+    const m = ensureGroup().members[+mi];
+    if (m) m.paid = !m.paid;
+  },
+  groupOffer: () => {
+    const g = ensureGroup();
+    g.offer = !g.offer;
+  },
+  clearGroup: () => {
+    state.group = { closesIn: 10, offer: false, members: [] };
+  },
+  groupOrder: () => {
+    const g = ensureGroup();
+    const gb = M.groupBill(g.members, g.offer, true);
+    if (!gb.bill.total) return;
+    const summary = gb.shares.map((sh) => `${sh.name}: ₹${sh.pay}`).join(", ");
+    state.orders.unshift({
+      id: 1001 + (state.orders[0]?.id - 1000 || 0),
+      status: 0,
+      items: `Group (${gb.shares.length}) · ${Object.entries(gb.combined).map(([k, n]) => n + " × " + M.menu[k].name).join(", ")}`,
+      pickup: `${placeName(s.hostel)} · Split (${summary})`,
+      total: gb.bill.total,
+    });
+    state.orders.length = Math.min(6, state.orders.length);
+    state.cart = {};
+    show(() => "<h2>Group demo order placed</h2>" + history());
+  },
+});
 views[0] = () => providerView(false);
 views[5] = () => providerView(true);
 try {
