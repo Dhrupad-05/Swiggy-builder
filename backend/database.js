@@ -1,3 +1,4 @@
+import { migrate } from "./registry.js";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -14,6 +15,7 @@ export function open(file = process.env.CAMPUS_DB || ".data/campus.sqlite") {
  CREATE TABLE IF NOT EXISTS carts(user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS shared(user INTEGER,hostel TEXT,date TEXT,meal TEXT,PRIMARY KEY(user,hostel,date,meal),FOREIGN KEY(user,hostel,date,meal) REFERENCES menus ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS budgets(user INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,ceiling INTEGER NOT NULL,locked INTEGER NOT NULL);
- PRAGMA user_version=3;`);
+`);
+  migrate(db);
   return db;
 }

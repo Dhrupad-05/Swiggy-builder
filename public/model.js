@@ -50,7 +50,7 @@ export function change(cart, i, n) {
   return next;
 }
 export const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-export function forecast(day, meal, hostel, history) {
+export function forecast(day, meal, hostel, history, scale = 1) {
   const i = days.indexOf(day),
     key = [hostel, day, meal].join("/");
   const seed = (
@@ -59,7 +59,7 @@ export function forecast(day, meal, hostel, history) {
       : [41, 35, 57, 135, 45, 63, 44]
   )[i];
   const samples = history[key] || [];
-  const base = Math.round(seed * (hostel === "KP 7" ? 1 : 0.8));
+  const base = Math.round(seed * scale);
   const expected = Math.round(
     (base * 2 + samples.reduce((a, b) => a + b, 0)) / (2 + samples.length),
   );

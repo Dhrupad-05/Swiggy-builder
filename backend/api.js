@@ -1,3 +1,4 @@
+import { resolve, directory } from "./registry.js";
 import { z } from "zod";
 import { randomInt } from "node:crypto";
 import { open } from "./database.js";
@@ -9,7 +10,11 @@ const db = open();
 const int = (min, max) => z.number().int().min(min).max(max);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const slot = {
-  hostel: z.enum(["KP 7", "KP 5", "QC 4"]),
+  hostel: z
+    .string()
+    .max(100)
+    .transform((v) => resolve(db, v))
+    .pipe(z.string()),
   meal: z.enum(["Lunch", "Dinner"]),
 };
 const menuSchema = z.object({
@@ -121,6 +126,11 @@ function summary(user) {
   };
 }
 function action(user, op, input) {
+  if (op === "preference") {
+    const id = slot.hostel.parse(input.hostel);
+    db.prepare("INSERT OR REPLACE INTO preferences VALUES(?,?)").run(user, id);
+    return { ok: true };
+  }
   if (op === "budget") {
     const { limit, lock } = z
       .object({ limit: int(1, 100000), lock: z.boolean() })
@@ -172,7 +182,7 @@ function action(user, op, input) {
         items: ids.map((k) => s.cart[k] + " × " + M.menu[k].name).join(", "),
         pickup: [
           s.day,
-          s.hostel,
+          directory(db).find((p) => p.id === s.hostel).name,
           s.zone,
           "Leave " + g.leave,
           "Collect " + g.arrival,
@@ -318,11 +328,19 @@ export async function campus(req, res, op) {
       .end(JSON.stringify(payload));
   try {
     const { student, token } = current(db, req);
+    if (op === "directory" && req.method === "GET")
+      return json(200, directory(db));
     if (op === "me" && req.method === "GET")
       return json(
         200,
         student
-          ? { name: student.name, ...summary(student.id) }
+          ? {
+              name: student.name,
+              hostel: db
+                .prepare("SELECT hostel FROM preferences WHERE user=?")
+                .get(student.id)?.hostel,
+              ...summary(student.id),
+            }
           : { name: null },
       );
     if (

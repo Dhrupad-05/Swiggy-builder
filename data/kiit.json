@@ -1,0 +1,670 @@
+{
+  "university": {
+    "id": "kiit",
+    "name": "KIIT University",
+    "city": "Bhubaneswar",
+    "state": "Odisha"
+  },
+  "campus": {
+    "id": "kiit-bbs",
+    "name": "KIIT Bhubaneswar"
+  },
+  "source": "https://digital.kiit.ac.in/map/index.php?org=Hostels&search=",
+  "date": "2026-12-21",
+  "places": [
+    {
+      "id": "legacy7",
+      "name": "KP 7",
+      "kind": "hostel",
+      "legacy": true
+    },
+    {
+      "id": "kn101",
+      "kind": "hostel",
+      "name": "QC 1",
+      "aliases": [
+        "QUEENS' CASTLE -1"
+      ],
+      "point": [
+        20.352523,
+        85.818099
+      ]
+    },
+    {
+      "id": "kn102",
+      "kind": "hostel",
+      "name": "QC 2",
+      "aliases": [
+        "QUEENS' CASTLE -2"
+      ],
+      "point": [
+        20.352425,
+        85.818795
+      ]
+    },
+    {
+      "id": "kn103",
+      "kind": "hostel",
+      "name": "QC 3",
+      "aliases": [
+        "QUEENS' CASTLE -3"
+      ],
+      "point": [
+        20.352492,
+        85.816939
+      ]
+    },
+    {
+      "id": "kn104",
+      "kind": "hostel",
+      "name": "QC 4",
+      "aliases": [
+        "QUEENS' CASTLE -4"
+      ],
+      "point": [
+        20.352644,
+        85.81827
+      ]
+    },
+    {
+      "id": "kn105",
+      "kind": "hostel",
+      "name": "QC 5 Block A",
+      "aliases": [
+        "QUEENS' CASTLE -5, BLOCK-A"
+      ],
+      "point": [
+        20.348524,
+        85.82083
+      ]
+    },
+    {
+      "id": "kn106",
+      "kind": "hostel",
+      "name": "QC 5 Block B",
+      "aliases": [
+        "QUEENS' CASTLE -5, BLOCK-B"
+      ],
+      "point": [
+        20.349251,
+        85.819426
+      ]
+    },
+    {
+      "id": "kn107",
+      "kind": "hostel",
+      "name": "QC 5 Block C",
+      "aliases": [
+        "QUEENS' CASTLE -5, BLOCK-C"
+      ],
+      "point": [
+        20.349251,
+        85.819426
+      ]
+    },
+    {
+      "id": "kn108",
+      "kind": "hostel",
+      "name": "QC 5 Block D",
+      "aliases": [
+        "QUEENS' CASTLE -5, BLOCK-D"
+      ],
+      "point": [
+        20.349127,
+        85.82077
+      ]
+    },
+    {
+      "id": "kn109",
+      "kind": "hostel",
+      "name": "QC 6 Block A",
+      "aliases": [
+        "QUEENS' CASTLE -6, BLOCK-A"
+      ],
+      "point": [
+        20.358336,
+        85.821587
+      ]
+    },
+    {
+      "id": "kn110",
+      "kind": "hostel",
+      "name": "QC 6 Block B",
+      "aliases": [
+        "QUEENS' CASTLE -6, BLOCK-B"
+      ],
+      "point": [
+        20.358336,
+        85.821587
+      ]
+    },
+    {
+      "id": "kn111",
+      "kind": "hostel",
+      "name": "QC 7",
+      "aliases": [
+        "QUEENS' CASTLE -7"
+      ],
+      "point": [
+        20.361829,
+        85.82293
+      ]
+    },
+    {
+      "id": "kn112",
+      "kind": "hostel",
+      "name": "QC 8",
+      "aliases": [
+        "QUEENS' CASTLE -8"
+      ],
+      "point": [
+        20.352716,
+        85.821354
+      ]
+    },
+    {
+      "id": "kn113",
+      "kind": "hostel",
+      "name": "QC 9",
+      "aliases": [
+        "QUEENS' CASTLE -9"
+      ],
+      "point": [
+        20.35254,
+        85.815183
+      ]
+    },
+    {
+      "id": "kn114",
+      "kind": "hostel",
+      "name": "QC 10",
+      "aliases": [
+        "QUEENS' CASTLE -10"
+      ],
+      "point": [
+        20.352872,
+        85.81566
+      ]
+    },
+    {
+      "id": "kn115",
+      "kind": "hostel",
+      "name": "QC 11",
+      "aliases": [
+        "QUEENS' CASTLE -11"
+      ],
+      "point": [
+        20.352807,
+        85.815134
+      ]
+    },
+    {
+      "id": "kn116",
+      "kind": "hostel",
+      "name": "QC 12",
+      "aliases": [
+        "QUEENS' CASTLE -12"
+      ],
+      "point": [
+        20.352234,
+        85.814734
+      ]
+    },
+    {
+      "id": "kn117",
+      "kind": "hostel",
+      "name": "QC 14",
+      "aliases": [
+        "QUEENS' CASTLE -14"
+      ],
+      "point": [
+        20.347197,
+        85.822569
+      ]
+    },
+    {
+      "id": "kn118",
+      "kind": "hostel",
+      "name": "QC 15",
+      "aliases": [
+        "QUEENS' CASTLE -15"
+      ],
+      "point": [
+        20.352183,
+        85.813993
+      ]
+    },
+    {
+      "id": "kn119",
+      "kind": "hostel",
+      "name": "QC 16",
+      "aliases": [
+        "QUEENS' CASTLE -16"
+      ],
+      "point": [
+        20.352183,
+        85.813993
+      ]
+    },
+    {
+      "id": "kn120",
+      "kind": "hostel",
+      "name": "QC 17",
+      "aliases": [
+        "QUEENS' CASTLE -17"
+      ],
+      "point": [
+        20.34808,
+        85.820566
+      ]
+    },
+    {
+      "id": "kn121",
+      "kind": "hostel",
+      "name": "QC 18",
+      "aliases": [
+        "QUEENS' CASTLE -18"
+      ],
+      "point": [
+        20.346119,
+        85.819322
+      ]
+    },
+    {
+      "id": "kn122",
+      "kind": "hostel",
+      "name": "KP 1",
+      "aliases": [
+        "KP-1"
+      ],
+      "point": [
+        20.354452,
+        85.82026
+      ]
+    },
+    {
+      "id": "kn123",
+      "kind": "hostel",
+      "name": "KP 2",
+      "aliases": [
+        "KP-2"
+      ],
+      "point": [
+        20.354787,
+        85.819042
+      ]
+    },
+    {
+      "id": "kn124",
+      "kind": "hostel",
+      "name": "KP 3",
+      "aliases": [
+        "KP-3"
+      ],
+      "point": [
+        20.354479,
+        85.819556
+      ]
+    },
+    {
+      "id": "kn125",
+      "kind": "hostel",
+      "name": "KP 4",
+      "aliases": [
+        "KP-4"
+      ],
+      "point": [
+        20.346393,
+        85.823347
+      ]
+    },
+    {
+      "id": "kn126",
+      "kind": "hostel",
+      "name": "KP 5",
+      "aliases": [
+        "KP-5"
+      ],
+      "point": [
+        20.356575,
+        85.819756
+      ]
+    },
+    {
+      "id": "kn127",
+      "kind": "hostel",
+      "name": "KP 5A",
+      "aliases": [
+        "KP-5A"
+      ],
+      "point": [
+        20.356688,
+        85.819955
+      ]
+    },
+    {
+      "id": "kn128",
+      "kind": "hostel",
+      "name": "KP 6",
+      "aliases": [
+        "KP-6"
+      ],
+      "point": [
+        20.348831,
+        85.816102
+      ]
+    },
+    {
+      "id": "kn129",
+      "kind": "hostel",
+      "name": "KP 6C",
+      "aliases": [
+        "KP-6C"
+      ],
+      "point": [
+        20.348663,
+        85.816872
+      ]
+    },
+    {
+      "id": "kn130",
+      "kind": "hostel",
+      "name": "KP 7AB",
+      "aliases": [
+        "KP-7AB"
+      ],
+      "point": [
+        20.351226,
+        85.816314
+      ]
+    },
+    {
+      "id": "kn131",
+      "kind": "hostel",
+      "name": "KP 7C",
+      "aliases": [
+        "KP-7C"
+      ],
+      "point": [
+        20.351988,
+        85.81633
+      ]
+    },
+    {
+      "id": "kn132",
+      "kind": "hostel",
+      "name": "KP 7D",
+      "aliases": [
+        "KP-7D"
+      ],
+      "point": [
+        20.351199,
+        85.81698
+      ]
+    },
+    {
+      "id": "kn133",
+      "kind": "hostel",
+      "name": "KP 7E",
+      "aliases": [
+        "KP-7E"
+      ],
+      "point": [
+        20.350823,
+        85.817419
+      ]
+    },
+    {
+      "id": "kn134",
+      "kind": "hostel",
+      "name": "KP 7F",
+      "aliases": [
+        "KP-7F"
+      ],
+      "point": [
+        20.350199,
+        85.817762
+      ]
+    },
+    {
+      "id": "kn135",
+      "kind": "hostel",
+      "name": "KP 8A",
+      "aliases": [
+        "KP-8A"
+      ],
+      "point": [
+        20.360482,
+        85.823681
+      ]
+    },
+    {
+      "id": "kn136",
+      "kind": "hostel",
+      "name": "KP 8BC",
+      "aliases": [
+        "KP-8BC"
+      ],
+      "point": [
+        20.360676,
+        85.822936
+      ]
+    },
+    {
+      "id": "kn137",
+      "kind": "hostel",
+      "name": "KP 9",
+      "aliases": [
+        "KP-9"
+      ],
+      "point": [
+        20.349565,
+        85.814679
+      ]
+    },
+    {
+      "id": "kn138",
+      "kind": "hostel",
+      "name": "KP 10A",
+      "aliases": [
+        "KP-10A"
+      ],
+      "point": [
+        20.354604,
+        85.816647
+      ]
+    },
+    {
+      "id": "kn139",
+      "kind": "hostel",
+      "name": "KP 10B",
+      "aliases": [
+        "KP-10B"
+      ],
+      "point": [
+        20.354705,
+        85.816261
+      ]
+    },
+    {
+      "id": "kn140",
+      "kind": "hostel",
+      "name": "KP 11A",
+      "aliases": [
+        "KP-11A"
+      ],
+      "point": [
+        20.361584,
+        85.82312
+      ]
+    },
+    {
+      "id": "kn141",
+      "kind": "hostel",
+      "name": "KP 11B",
+      "aliases": [
+        "KP-11B"
+      ],
+      "point": [
+        20.361767,
+        85.823034
+      ]
+    },
+    {
+      "id": "kn142",
+      "kind": "hostel",
+      "name": "KP 12",
+      "aliases": [
+        "KP-12"
+      ],
+      "point": [
+        20.351943,
+        85.821423
+      ]
+    },
+    {
+      "id": "kn143",
+      "kind": "hostel",
+      "name": "KP 14",
+      "aliases": [
+        "KP-14"
+      ],
+      "point": [
+        20.35538,
+        85.819416
+      ]
+    },
+    {
+      "id": "kn144",
+      "kind": "hostel",
+      "name": "KP 15",
+      "aliases": [
+        "KP-15"
+      ],
+      "point": [
+        20.356198,
+        85.820783
+      ]
+    },
+    {
+      "id": "kn145",
+      "kind": "hostel",
+      "name": "KP 16A",
+      "aliases": [
+        "KP-16A"
+      ],
+      "point": [
+        20.359001,
+        85.818823
+      ]
+    },
+    {
+      "id": "kn146",
+      "kind": "hostel",
+      "name": "KP 16BCD",
+      "aliases": [
+        "KP-16BCD"
+      ],
+      "point": [
+        20.359001,
+        85.818823
+      ]
+    },
+    {
+      "id": "kn147",
+      "kind": "hostel",
+      "name": "KP 18",
+      "aliases": [
+        "KP-18"
+      ],
+      "point": [
+        20.356565,
+        85.823925
+      ]
+    },
+    {
+      "id": "kn148",
+      "kind": "hostel",
+      "name": "KP 19",
+      "aliases": [
+        "KP-19"
+      ],
+      "point": [
+        20.351766,
+        85.814555
+      ]
+    },
+    {
+      "id": "kn149",
+      "kind": "hostel",
+      "name": "KP 20",
+      "aliases": [
+        "KP-20"
+      ],
+      "point": [
+        20.351525,
+        85.815731
+      ]
+    },
+    {
+      "id": "kn150",
+      "kind": "hostel",
+      "name": "KP 21",
+      "aliases": [
+        "KP-21"
+      ],
+      "point": [
+        20.351525,
+        85.815731
+      ]
+    },
+    {
+      "id": "kn151",
+      "kind": "hostel",
+      "name": "KP 22ABCD",
+      "aliases": [
+        "KP-22ABCD"
+      ],
+      "point": [
+        20.35083,
+        85.819409
+      ]
+    },
+    {
+      "id": "kn152",
+      "kind": "hostel",
+      "name": "KP 23 PG HOSTEL",
+      "aliases": [
+        "KP-23 PG HOSTEL"
+      ],
+      "point": [
+        20.347693,
+        85.821186
+      ]
+    },
+    {
+      "id": "kn153",
+      "kind": "hostel",
+      "name": "KP 25",
+      "aliases": [
+        "KP-25"
+      ],
+      "point": [
+        20.363258,
+        85.815742
+      ]
+    },
+    {
+      "id": "kn154",
+      "kind": "hostel",
+      "name": "KP 26 STAR CITY",
+      "aliases": [
+        "KP-26 STAR CITY"
+      ],
+      "point": [
+        20.361918,
+        85.826915
+      ]
+    }
+  ]
+}

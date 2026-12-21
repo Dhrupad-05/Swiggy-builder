@@ -7,6 +7,10 @@ try {
   notice("Campus server unavailable. Guest mode only.");
 }
 const user = profile.name;
+const places = await api("directory").catch(() => []),
+  hostels = places.filter((x) => x.kind === "hostel");
+const building = (id) => hostels.find((x) => x.id === id || x.name === id);
+const placeName = (id) => esc(building(id)?.name || "Choose hostel");
 function loadState() {
   try {
     return JSON.parse(localStorage.campus || "{}");
@@ -119,7 +123,7 @@ buttons.inspect = (i) =>
     );
   });
 views[0] =
-  () => `<section class="hero"><small>KIIT UNIVERSITY &nbsp; / &nbsp; FOOD DEMO</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
+  () => `<section class="hero"><small>\${esc(building(s.hostel)?.campusName||'Campus')} &nbsp; / &nbsp; FOOD DEMO</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
 <section class="quick">${btn("<small>MESS+</small><b>" + state.day + " · " + state.meal + " ↗</b>", "page:1")}${btn("<small>BUDGETLOCK</small><b>" + (state.lock ? "₹" + state.limit + " limit" : "Set a budget") + " ↗</b>", "page:3")}${btn("<small>GATESYNC</small><b>Collect by " + state.curfew + " ↗</b>", "page:2")}${btn("<small>SUPPORT US</small><b>Scan menu ↗</b>", "page:6")}</section>
 <div class="row wrap" id="browse"><h2>What’s cooking nearby?</h2><input type="search" aria-label="Find food" placeholder="Search dishes or restaurants" value="${esc(q)}"></div>
 <div class="bar">${field("Sort", "sortFood", ["Featured", "Fastest", "Lowest total"])}${btn("All kitchens", "filter", !filter ? "on" : "")}${btn("Veg only", "veg", veg ? "on" : "")}${[...new Set(M.menu.map((d) => d.shop))].map((s) => btn(s, "filter:" + s, filter === s ? "on" : "")).join("")}</div><div id="results">${cards(matches())}</div>`;
@@ -339,7 +343,7 @@ function init(defaults) {
 init({
   day: "Thu",
   meal: "Dinner",
-  hostel: "KP 7",
+  hostel: hostels.find((x) => x.legacy)?.id || hostels[0]?.id,
   history: {},
   observed: 100,
   mode: "Complete my meal",
@@ -348,8 +352,44 @@ init({
 });
 const s = state,
   panel = (body) => '<section class="panel">' + body + "</section>";
-const predict = (day = s.day) => M.forecast(day, s.meal, s.hostel, s.history);
-const hostel = () => field("Hostel", "hostel", ["KP 7", "QC 4", "KP 5"]);
+s.hostel = building(s.hostel)?.id ?? hostels[0]?.id;
+for (const store of [s.history, s.vote, s.menus || {}])
+  for (const key of Object.keys(store)) {
+    const [v, ...rest] = key.split("/"),
+      id = building(v)?.id;
+    if (id && id !== v) {
+      store[[id, ...rest].join("/")] ??= store[key];
+      delete store[key];
+    }
+  }
+const choices = (value, attr) =>
+  "<label>Hostel<select " +
+  attr +
+  ">" +
+  hostels
+    .map(
+      (x) =>
+        '<option value="' +
+        x.id +
+        '" ' +
+        (value === x.id ? "selected" : "") +
+        ">" +
+        esc(
+          x.name + " · " + x.campusName + (x.legacy ? " · confirm block" : ""),
+        ) +
+        "</option>",
+    )
+    .join("") +
+  "</select></label>";
+const predict = (day = s.day) =>
+  M.forecast(
+    day,
+    s.meal,
+    s.hostel,
+    s.history,
+    building(s.hostel)?.legacy ? 1 : 0.8,
+  );
+const hostel = () => choices(s.hostel, 'data-key="hostel"');
 promo = () => btn("Explore Mess+  →", "page:1", "white");
 init({ menus: {} });
 buttons.editMenu = () => {
@@ -586,12 +626,20 @@ const settings = () =>
   number("Capacity per shared window", "slots", 0, 10) +
   btn(s.permit ? "Revoke hub pass" : "Approve hub pass", "permit") +
   "</details>";
-locationText = () => "KIIT · " + s.hostel + " · " + s.zone;
+locationText = () =>
+  esc(building(s.hostel)?.campusName || "Campus") +
+  " · " +
+  placeName(s.hostel) +
+  " · " +
+  s.zone;
 buttons.location = () => buttons.page(2);
 hooks.push((k) => {
   if (k === "hostel") {
     s.permit = false;
-    s.walk = s.hostel === "KP 7" ? 6 : 9;
+    s.walk = building(s.hostel)?.legacy ? 6 : 9;
+    clearLive();
+    if (user)
+      api("preference", { hostel: s.hostel }).catch((e) => notice(e.message));
   }
   if (k === "meal") s.now = s.meal === "Lunch" ? "12:10" : "20:15";
 });
@@ -639,7 +687,7 @@ receipt = () => {
     pickup:
       s.day +
       " · " +
-      s.hostel +
+      placeName(s.hostel) +
       " · " +
       s.zone +
       " · Leave " +
@@ -1165,7 +1213,7 @@ function menuForm() {
   if (!draft) startDraft();
   return `<form id="contribution" class="sheet">
  <h3>1 &nbsp; Choose a meal</h3>
- <div class="fields">${selector("Hostel", "hostel", ["KP 7", "QC 4", "KP 5"])}<label>Menu date<input type="date" name="date" required value="${draft.date}"></label>${selector("Meal", "meal", ["Lunch", "Dinner"])}</div>
+ <div class="fields">${choices(draft.hostel, 'name="hostel"')}<label>Menu date<input type="date" name="date" required value="${draft.date}"></label>${selector("Meal", "meal", ["Lunch", "Dinner"])}</div>
  <hr><h3>2 &nbsp; Read the menu</h3>
  <label class="drop">Upload a cropped menu photo<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
  <small>English print · PNG, JPEG or WebP up to 5 MB. Crop out people, IDs and contact details. The server discards the image after OCR.</small>
@@ -1184,7 +1232,7 @@ function archive(rows, shared) {
         .map(
           (x, i) =>
             '<section class="entry"><b>' +
-            x.hostel +
+            placeName(x.hostel) +
             " · " +
             x.date +
             " · " +
@@ -1446,8 +1494,12 @@ buttons.lookup = async (op) => {
     pending.forEach((b) => (b.disabled = false));
   }
 };
-let coordinates = () => ({}),
-  source = () => "Choose a location",
+let coordinates = () => {
+    const p = building(s.hostel)?.point;
+    return p ? { latitude: p[0], longitude: p[1] } : {};
+  },
+  source = () =>
+    building(s.hostel)?.point ? building(s.hostel).name : "Choose a location",
   channel = null,
   mode = "Demo",
   address = "",
