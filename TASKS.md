@@ -27,7 +27,7 @@ Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, det
 - [x] M9 Confirm nearby campuses and preserve independent delivery destinations · Node and both responsive suites passed
 - [x] M10 Add local Leaflet maps with clustering and optional street tiles · Node and both responsive suites passed
 - [x] M11 Index H3 cells and suppress low participation demand layers · Node and both responsive suites passed
-- [ ] M12 
+- [x] M12 Rank campus pickup routes and enforce shared slot capacity · Node and both responsive suites passed
 - [ ] M13 
 - [ ] M14 
 - [ ] M15 

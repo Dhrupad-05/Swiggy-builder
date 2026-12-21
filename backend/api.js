@@ -1,3 +1,4 @@
+import { reserve, loads } from "./pickups.js";
 import { resolve, directory } from "./registry.js";
 import { z } from "zod";
 import { randomInt } from "node:crypto";
@@ -27,6 +28,7 @@ const menuSchema = z.object({
 const cart = z.record(z.string().regex(/^(?:[0-9]|1[01])$/), int(1, 20));
 const uuid = z.string().uuid();
 const checkout = z.object({
+  pickupId: z.string().max(48).optional(),
   ...slot,
   cart,
   day: z.enum(M.days),
@@ -116,6 +118,7 @@ function summary(user) {
     sharedEntries,
     orders: orders.slice(0, 6),
     reserved,
+    loads: loads(db),
     entries: menus,
     reviews,
     honour,
@@ -168,10 +171,13 @@ function action(user, op, input) {
       if (saved?.lock && total > saved.limit)
         fail(409, "Above saved account limit. Refresh the budget.");
       if (s.lock && total > s.limit) fail(409, "Budget exceeded.");
-      const g = M.gate(
-        { ...s, reserved: summary(user).reserved },
-        M.menu[ids[0]].eta,
-      );
+      if (s.pickupId && !s.pool) fail(409, "Shared pickup required");
+      const g = s.pickupId
+        ? reserve(db, s, M.menu[ids[0]].eta)
+        : M.gate(
+            { ...s, reserved: summary(user).reserved },
+            M.menu[ids[0]].eta,
+          );
       if (g.reason) fail(409, g.reason);
       const code = String(randomInt(1000, 10000));
       save(user, op, s.request, {
@@ -183,7 +189,7 @@ function action(user, op, input) {
         pickup: [
           s.day,
           directory(db).find((p) => p.id === s.hostel).name,
-          s.zone,
+          g.name || s.zone,
           "Leave " + g.leave,
           "Collect " + g.arrival,
           "Demo code " + code,

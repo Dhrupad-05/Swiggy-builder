@@ -1,3 +1,4 @@
+CREATE TABLE IF NOT EXISTS campus_policies(place TEXT PRIMARY KEY REFERENCES places ON DELETE CASCADE,body TEXT NOT NULL);
 CREATE TABLE universities(id TEXT PRIMARY KEY,name TEXT,state TEXT,city TEXT);
 CREATE TABLE campuses(id TEXT PRIMARY KEY,university TEXT REFERENCES universities,name TEXT);
 CREATE TABLE places(id TEXT PRIMARY KEY,campus TEXT REFERENCES campuses,kind TEXT,name TEXT,info TEXT);

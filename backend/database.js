@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { spatial } from "./spatial.js";
 import { migrate } from "./registry.js";
 import { DatabaseSync } from "node:sqlite";
@@ -19,5 +20,8 @@ export function open(file = process.env.CAMPUS_DB || ".data/campus.sqlite") {
 `);
   migrate(db);
   spatial(db);
+  db.exec(
+    readFileSync(new URL("../migrations/006.sql", import.meta.url), "utf8"),
+  );
   return db;
 }

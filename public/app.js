@@ -206,6 +206,12 @@ function draw() {
       api("density")
         .catch(() => [])
         .then((rows) => {
+          if (slot.isConnected && previewRoute) {
+            const line = L.polyline(previewRoute, { color: "#e95b12" }).addTo(
+              map,
+            );
+            map.fitBounds(line.getBounds());
+          }
           if (slot.isConnected) hex?.grid(map, L, slot, rows);
         });
     },
@@ -615,7 +621,79 @@ init({
   delay: 0,
   safe: false,
 });
-const timing = (d) => M.gate(s, d.eta);
+import { rankGates } from "./routes.js";
+let previewRoute;
+const routes = (eta) => rankGates(places, s, eta, s.loads);
+const planEta = () => M.menu[Object.keys(s.cart)[0] ?? 0].eta;
+function planner() {
+  const list = routes(planEta());
+  return (
+    "<h3>Campus pickup</h3><p>" +
+    (list.length
+      ? "Simulated arrival from " +
+        (sum() ? "basket" : "first demo dish") +
+        " · " +
+        planEta() +
+        " min"
+      : "No approved campus routes here. Use the simulated desk and enter your own walk time.") +
+    "</p>" +
+    list
+      .map(
+        (x, i) =>
+          '<div class="row"><span>' +
+          (!i && !x.reason ? "Recommended · " : "") +
+          esc(x.name) +
+          " · " +
+          x.distance +
+          " m · " +
+          x.walk +
+          " min · " +
+          (x.line ? "reviewed path" : "straight-line estimate") +
+          "<br>" +
+          esc(
+            x.reason ||
+              "Leave " +
+                x.leave +
+                " · " +
+                x.wait +
+                " min slot wait · " +
+                Math.round(x.load * 100) +
+                "% booked",
+          ) +
+          "</span>" +
+          (x.line ? btn("Preview", "previewRoute:" + x.id) : "") +
+          btn(
+            s.pickupId === x.id ? "Selected" : "Select",
+            "pick:" + x.id,
+            "",
+            !!x.reason || !user,
+          ) +
+          "</div>",
+      )
+      .join("") +
+    (s.pickupId ? btn("Use demo desk", "pick:") : "")
+  );
+}
+buttons.previewRoute = (id) => {
+  previewRoute = routes(planEta()).find((x) => x.id === id)?.line;
+  buttons.page(7);
+};
+buttons.pick = (id) => {
+  s.pickupId = id || undefined;
+  if (id) s.pool = true;
+};
+hooks.push((k) => {
+  if (["hostel", "zone"].includes(k)) {
+    s.pickupId = undefined;
+    previewRoute = null;
+  }
+});
+const timing = (d) =>
+  s.pickupId
+    ? routes(d.eta).find((x) => x.id === s.pickupId) || {
+        reason: "Choose a pickup",
+      }
+    : M.gate(s, d.eta);
 const cartGate = () => timing(M.menu[Object.keys(s.cart)[0]]);
 const time = (title, key) =>
   "<label>" +
@@ -625,7 +703,11 @@ const time = (title, key) =>
   '" value="' +
   s[key] +
   '"></label>';
-for (let k of ["safe", "pool", "permit"]) buttons[k] = () => (s[k] = !s[k]);
+for (let k of ["safe", "pool", "permit"])
+  buttons[k] = () => {
+    if (k === "pool") s.pickupId = undefined;
+    s[k] = !s[k];
+  };
 const gateText = (g) =>
   g.reason
     ? '<span class="warn">' + g.reason + "</span>"
@@ -672,7 +754,7 @@ hooks.push((k) => {
 allow = (d) => !s.safe || !timing(d).reason;
 views[2] = () =>
   "<h2>GateSync</h2>Plan collection with a 5-minute arrival buffer and a 2-minute walking buffer." +
-  panel(settings()) +
+  panel(planner() + settings()) +
   (s.safe && !M.menu.some(allow)
     ? "<p class=warn>No feasible pickup. Check the pass, slot or cutoff.</p>"
     : "") +
@@ -1131,7 +1213,7 @@ if (user) {
     await create(
       "order",
       forServer(
-        "cart day meal hostel walk zone now curfew pool permit slots delay lock limit offer",
+        "cart day meal hostel pickupId walk zone now curfew pool permit slots delay lock limit offer",
       ),
     );
     show(() => "<h2>Demo order placed</h2>" + history());

@@ -111,10 +111,14 @@ export function ingest(db, raw) {
 export const directory = (db) =>
   db
     .prepare(
-      "SELECT p.*,c.name campusName,u.id university,u.name universityName,u.city,u.state FROM places p JOIN campuses c ON c.id=p.campus JOIN universities u ON u.id=c.university ORDER BY p.rowid",
+      "SELECT p.*,pol.body policy,c.name campusName,u.id university,u.name universityName,u.city,u.state FROM places p LEFT JOIN campus_policies pol ON pol.place=p.id JOIN campuses c ON c.id=p.campus JOIN universities u ON u.id=c.university ORDER BY p.rowid",
     )
     .all()
-    .map(({ info, ...x }) => ({ ...x, ...JSON.parse(info) }));
+    .map(({ info, policy, ...x }) => ({
+      ...x,
+      ...JSON.parse(info),
+      policy: JSON.parse(policy),
+    }));
 export function resolve(db, value) {
   const norm = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
   const rows = directory(db).filter((r) => r.kind === "hostel");
