@@ -40,42 +40,87 @@ export function provider(redirectUrl) {
     codeVerifier: () => data.pkce,
   };
 }
-export function operation(op, q, addressId) {
+import Ajv from "ajv";
+import { throttle } from "./backend/account.js";
+const validId = (x) => typeof x === "string" && x.trim() && x.length <= 200;
+export function operation(
+  op,
+  q,
+  addressId,
+  { latitude, longitude, restaurantId, orderId, page = 1, offset = 0 } = {},
+) {
   if (
-    addressId != null &&
-    (typeof addressId !== "string" || addressId.length > 200)
+    (addressId && !validId(addressId)) ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0
   )
-    throw Error("Invalid address");
-  const loc = { latitude: 20.353, longitude: 85.819 };
-  if (op === "addresses") return ["get_addresses", {}];
+    throw Error("input");
+  if (op === "addresses") return ["get_addresses", { page }];
   if (op === "cart" && addressId) return ["get_food_cart", { addressId }];
-  if (!q?.trim() || q.length > 80) throw Error("Invalid query");
-  if (op === "food") return ["search_restaurants", { ...loc, query: q }];
-  if (op === "dineout")
-    return ["search_restaurants_dineout", { ...loc, query: q }];
-  if (op === "menu")
-    return [
-      "search_menu",
-      addressId ? { addressId, query: q } : { ...loc, query: q },
-    ];
-  throw Error("Unsupported operation");
+  if (op === "coupons" && addressId && validId(restaurantId))
+    return ["fetch_food_coupons", { restaurantId, addressId }];
+  if (op === "track") return ["track_food_order", {}];
+  if (op === "status" && validId(orderId))
+    return ["get_food_delivery_status", { orderId }];
+  const loc =
+    addressId && op !== "dineout" ? { addressId } : { latitude, longitude };
+  if (
+    !loc.addressId &&
+    !(
+      Number.isFinite(latitude) &&
+      Math.abs(latitude) <= 90 &&
+      Number.isFinite(longitude) &&
+      Math.abs(longitude) <= 180
+    )
+  )
+    throw Error("location");
+  if (op === "restaurant" && validId(restaurantId))
+    return ["get_restaurant_menu", { ...loc, restaurantId, page }];
+  const name = new Map([
+    ["food", "search_restaurants"],
+    ["menu", "search_menu"],
+    ["dineout", "search_restaurants_dineout"],
+  ]).get(op);
+  if (!name || typeof q !== "string" || !q.trim() || q.length > 80)
+    throw Error("input");
+  return [name, { ...loc, query: q.trim(), ...(offset ? { offset } : {}) }];
 }
-export async function callReadOnly(client, op, q, addressId) {
-  const [name, args] = operation(op, q, addressId);
-  const result = await client.callTool({ name, arguments: args });
-  if (result.isError) throw Error("Swiggy rejected this lookup");
-  return (
-    result.structuredContent ??
-    result.content
-      .filter((x) => x.type === "text")
-      .map((x) => {
-        try {
-          return JSON.parse(x.text);
-        } catch {
-          return x.text;
-        }
-      })
-  );
+export async function callReadOnly(client, op, q, addressId, params) {
+  const [name, args] = operation(op, q, addressId, params);
+  if (client.listTools) {
+    let cursor, tool;
+    for (let i = 0; i < 5; i++) {
+      const r = await client.listTools({ cursor }, { timeout: 6000 });
+      tool = r.tools.find((x) => x.name === name);
+      cursor = r.nextCursor;
+      if (tool || !cursor) break;
+    }
+    if (!tool || tool.annotations?.destructiveHint === true)
+      throw Error("unsupported");
+    const schema = { ...tool.inputSchema };
+    delete schema.$schema;
+    if (
+      !new Ajv({ strict: false, validateFormats: false }).validate(schema, args)
+    )
+      throw Error("schema");
+  }
+  const result = await client.callTool({ name, arguments: args }, undefined, {
+    timeout: 12000,
+  });
+  if (result.isError) throw Error("rejected");
+  if (result.structuredContent && Object.keys(result.structuredContent).length)
+    return result.structuredContent;
+  return (result.content || [])
+    .filter((x) => x.type === "text")
+    .map((x) => {
+      try {
+        return JSON.parse(x.text);
+      } catch {
+        return null;
+      }
+    });
 }
 export async function bridge(req, res, url, port) {
   const origin = "http://localhost:" + port;
@@ -148,31 +193,120 @@ export async function bridge(req, res, url, port) {
       if (Buffer.byteLength(raw) > 2048)
         return json(413, { error: "Request too large" });
     }
-    const { op, q, addressId } = JSON.parse(raw);
+    throttle("reads" + id, 30);
+    const params = JSON.parse(raw);
+    const { op, q, addressId } = params;
+    const start = Date.now();
     if (channel !== (op === "dineout" ? "dineout" : "food")) throw Error();
-    operation(op, q, addressId);
+    const [tool] = operation(op, q, addressId, params);
     const client = new Client({ name: "campus-food", version: "1.0.0" });
     try {
       await client.connect(
         new StreamableHTTPClientTransport(new URL(serverUrl), {
           authProvider: p,
+          fetch: (url, opts) =>
+            fetch(url, { ...opts, signal: AbortSignal.timeout(9000) }),
         }),
       );
-      return json(
-        200,
-        project(op, await callReadOnly(client, op, q, addressId)),
+      const data = project(
+        op,
+        await callReadOnly(client, op, q, addressId, params),
       );
+      return json(200, {
+        ...data,
+        tool,
+        latency: Date.now() - start,
+        at: new Date().toISOString(),
+      });
     } finally {
       await client.close();
     }
-  } catch {
+  } catch (e) {
     if (res.writableEnded) return;
     if (["connect", "callback"].includes(api)) return go("/?failed");
-    return json(502, {
+    const reason = {
+      location: "Choose a saved address or map pin.",
+      input: "Check request fields.",
+      unsupported: "Tool unavailable on this service.",
+      schema: "Provider schema changed.",
+      rejected: "Provider rejected request.",
+      TimeoutError: "Request timed out.",
+    }[e.message];
+    const code = e.status || e.code;
+    return json(code === 429 ? 429 : 401 === code ? 401 : reason ? 400 : 502, {
       error:
-        "Lookup failed. Check sign-in, address ID or service availability.",
+        code === 429
+          ? "Rate limit. Retry later."
+          : code === 401
+            ? "Session expired. Reconnect."
+            : reason || "Lookup failed. Check access or reconnect.",
     });
   }
+}
+const scalar = (v) =>
+  ["string", "number", "boolean"].includes(typeof v)
+    ? String(v).slice(0, 500)
+    : undefined;
+function listing(x, category) {
+  const rating = scalar(x.rating?.value ?? x.avgRating ?? x.rating);
+  const eta = x.deliveryTimeMinutes ?? x.deliveryTime;
+  const price = scalar(x.price?.rupees ?? x.price?.amount ?? x.price);
+  const units = scalar(
+    x.price?.currency ??
+      x.currency ??
+      (x.price?.rupees != null ? "INR" : undefined),
+  );
+  const image = scalar(x.imageUrl);
+  return {
+    id: scalar(x.menu_item_id ?? x.id),
+    restaurantId: scalar(x.restaurant_id ?? x.restaurantId),
+    category: scalar(x.category ?? category),
+    name: scalar(x.name ?? x.restaurantName ?? x.title) || "Unnamed",
+    image: /^https:\/\/(?:[\w-]+\.)*swiggy\.com\//.test(image)
+      ? image
+      : undefined,
+    price,
+    units,
+    eta: Number.isFinite(eta) ? eta : undefined,
+    point:
+      Number.isFinite(x.latitude) &&
+      Number.isFinite(x.longitude) &&
+      Math.abs(x.latitude) <= 90 &&
+      Math.abs(x.longitude) <= 180
+        ? [x.latitude, x.longitude]
+        : undefined,
+    detail: [
+      category,
+      x.restaurant_name,
+      x.locality || x.area || x.areaName,
+      x.distance,
+      Number.isFinite(x.distanceKm) ? x.distanceKm + " km" : "",
+      x.deliveryTimeRange || (Number.isFinite(eta) ? eta + " min" : ""),
+      x.costForTwo,
+      x.description,
+      x.availabilityStatus,
+      x.inStock === 0 || x.inStock === false ? "Unavailable" : "",
+      rating ? "★ " + rating : "",
+      x.offer,
+      x.offers?.[0]?.offerTitle,
+      x.hasVariants ? "Variants" : "",
+      x.hasAddons ? "Add-ons" : "",
+      x.isVeg === true ? "Veg" : x.isVeg === false ? "Non-veg" : "",
+      price ? price + " " + (units || "(unit unknown)") : "",
+      x.applicable === false ? "Ineligible" : "",
+    ]
+      .filter((x) => typeof x === "string" && x)
+      .join(" · ")
+      .slice(0, 1500),
+  };
+}
+function categoryRows(c) {
+  return [
+    ...(c.items ?? c.dishes ?? []).map((x) => listing(x, c.title)),
+    ...(c.categories ?? c.subCategories ?? c.nestedCategories ?? []).flatMap(
+      categoryRows,
+    ),
+  ];
 }
 // Project only fields used by the display. Never forward raw account or payment data.
 export function project(op, payload) {
@@ -197,34 +331,67 @@ export function project(op, payload) {
           : amount,
     };
   }
-  const key =
-    op === "addresses" ? "addresses" : op === "menu" ? "items" : "restaurants";
-  const list = objects.flatMap((x) =>
-    Array.isArray(x) ? x : Array.isArray(x[key]) ? x[key] : x.id ? [x] : [],
-  );
-  const rows = list.slice(0, 30).map((x, index) => {
-    if (op === "addresses")
-      return {
-        id: String(x.id || ""),
-        name: (x.addressCategory || "Saved address") + " · " + (index + 1),
-      };
-    const rating = x.rating?.value ?? x.avgRating ?? x.rating;
-    return {
-      name: x.name || x.restaurantName || "Unnamed",
-      detail: [
-        x.restaurant_name,
-        x.locality || x.area,
-        x.distance,
-        x.costForTwo,
-        x.inStock === 0 ? "Unavailable" : "",
-        typeof rating === "string" || typeof rating === "number"
-          ? "★ " + rating
-          : "",
-        x.offers?.[0]?.offerTitle,
-      ]
-        .filter((x) => typeof x === "string" && x)
-        .join(" · "),
-    };
-  });
-  return { rows, unrecognised: objects.length === 0 };
+
+  let known = false,
+    rows = [];
+  for (const x of objects) {
+    const values = Array.isArray(x)
+      ? x
+      : ({
+          addresses: x.addresses,
+          menu: x.items,
+          restaurant: x.categories,
+          food: x.restaurants,
+          dineout: x.restaurants,
+          coupons: x.coupon_sections,
+          track: x.orders,
+          status: x.disabled !== undefined || "deliveryBy" in x ? [x] : null,
+        }[op] ?? (x.id ? [x] : null));
+    if (!Array.isArray(values)) continue;
+    known = true;
+    if (op === "restaurant") rows.push(...values.flatMap(categoryRows));
+    else if (op === "coupons")
+      rows.push(...values.flatMap((c) => c.coupons.map((v) => listing(v))));
+    else if (op === "addresses")
+      rows.push(
+        ...values.map((v, i) => ({
+          id: scalar(v.id ?? v.addressId),
+          name:
+            (["Home", "Work", "Other", "HOME", "WORK"].includes(
+              v.addressCategory,
+            )
+              ? v.addressCategory
+              : "Saved address") +
+            " · " +
+            (i + 1),
+        })),
+      );
+    else if (op === "track" || op === "status")
+      rows.push(
+        ...values.map((v) => ({
+          name: scalar(v.orderStatus) || "Delivery",
+          id: scalar(v.orderId),
+          detail: v.disabled
+            ? "ETA disabled"
+            : scalar(v.etaText) ||
+              (Number.isFinite(v.deliveryBy)
+                ? new Date(v.deliveryBy).toISOString()
+                : "ETA unavailable"),
+        })),
+      );
+    else
+      rows.push(
+        ...values.map((v) => listing(v)),
+        ...(x.dishes || []).map((v) => listing(v, v.category)),
+      );
+  }
+  const root = objects[0];
+  return {
+    rows: rows.slice(0, 200),
+    unrecognised: !known,
+    nextOffset: Number.isSafeInteger(root?.nextOffset)
+      ? root.nextOffset
+      : undefined,
+    more: !!(root?.hasMore || root?.pagination?.hasMore),
+  };
 }

@@ -13,7 +13,7 @@ createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.swiggy.com blob: data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   );
   if (!["localhost", "127.0.0.1"].includes(req.headers.host?.split(":")[0]))
     return res.writeHead(403).end();

@@ -19,3 +19,17 @@ Remote verification follows the release commit. Authenticated Swiggy data and ca
 - [x] GateSync, BudgetLock, catering and Dineout persistence
 - [x] Responsive UI, clean-install regression and private delivery
 Clean npm ci, 20 Node checks, guest and signed-in Chromium journeys at 1280 and 390 px passed. Pending external validation remains in docs/AUDIT.md.
+
+## Location release
+Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, detached MCP results, private-only demand labels and per-account demo capacity. Run Node, guest and account browser suites for each snapshot using temporary databases.
+- [x] M7 Bring schema-checked Swiggy discovery into Food and Dineout · Node and both responsive suites passed
+- [ ] M8 
+- [ ] M9 
+- [ ] M10 
+- [ ] M11 
+- [ ] M12 
+- [ ] M13 
+- [ ] M14 
+- [ ] M15 
+- [ ] M16 
+- [ ] M17 

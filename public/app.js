@@ -1357,13 +1357,13 @@ buttons.connect = async () => {
         : channel
           ? "<p>Connected to " +
             channel +
-            ' · <a href="/api/disconnect">Disconnect</a></p><label>Search near KIIT<input id="query" value="' +
+            ' · <a href="/api/disconnect">Disconnect</a></p><label>Search near destination<input id="query" value="' +
             esc(liveQuery) +
             '"></label>' +
             (channel === "food"
               ? btn("Restaurants", "lookup:food") +
                 btn("My addresses", "lookup:addresses") +
-                '<label>Location<select id="address"><option value="">KIIT area · browse only</option></select></label>' +
+                '<label>Location<select id="address"><option value="">Use selected destination</option></select></label>' +
                 btn("Search dishes", "lookup:menu") +
                 btn("Read existing cart", "lookup:cart")
               : btn("Find restaurants", "lookup:dineout")) +
@@ -1378,6 +1378,7 @@ buttons.lookup = async (op) => {
   const body = JSON.stringify({
     op,
     q: $("#query").value,
+    ...coordinates(),
     addressId: $("#address")?.value.trim(),
   });
   const target = $("#live");
@@ -1445,5 +1446,226 @@ buttons.lookup = async (op) => {
     pending.forEach((b) => (b.disabled = false));
   }
 };
-if (["?linked", "?failed"].includes(location.search)) buttons.connect();
+let coordinates = () => ({}),
+  source = () => "Choose a location",
+  channel = null,
+  mode = "Demo",
+  address = "",
+  addresses = [],
+  payload = {},
+  last = {},
+  status = "",
+  active,
+  request,
+  pageSize = 12;
+const offline = [views[0], views[5]];
+function clearLive() {
+  active?.abort();
+  payload = {};
+  request = null;
+  status = "";
+  address = "";
+  addresses = [];
+  pageSize = 12;
+}
+function discovery() {
+  const dine = channel === "dineout",
+    amount = M.payable(payload);
+  return panel(
+    "<h2>" +
+      (dine ? "Find a table" : "Explore Swiggy") +
+      "</h2><p>Live lookup · read only · " +
+      esc(address ? addresses.find((x) => x.id === address)?.name : source()) +
+      ' · <a href="/api/disconnect">Disconnect</a></p>' +
+      '<div class="fields"><label>Dish, cuisine or restaurant<input id="findLive" maxlength="80" value="' +
+      esc(liveQuery) +
+      '"></label>' +
+      (dine
+        ? ""
+        : '<label>Search location<select id="livePlace"><option value="">' +
+          esc(source()) +
+          "</option>" +
+          addresses
+            .map(
+              (a) =>
+                '<option value="' +
+                esc(a.id) +
+                '" ' +
+                (address === a.id ? "selected" : "") +
+                ">" +
+                esc(a.name) +
+                "</option>",
+            )
+            .join("") +
+          "</select></label>") +
+      "</div>" +
+      btn("Restaurants", "remote:" + (dine ? "dineout" : "food"), "primary") +
+      (dine
+        ? ""
+        : btn("Dishes", "remote:menu") +
+          btn("Saved addresses", "remote:addresses") +
+          btn("My cart", "remote:cart") +
+          btn("Track orders", "remote:track")) +
+      '<p role="status">' +
+      esc(status) +
+      "</p>" +
+      (request?.op === "cart" && !payload.unrecognised && payload.rows
+        ? amount === null
+          ? "Payable unavailable"
+          : "Live payable ₹" + amount + " · " + balance({ total: amount })
+        : "") +
+      '<div class="listings">' +
+      (payload.rows || [])
+        .slice(0, pageSize)
+        .map(
+          (x, i) =>
+            "<article>" +
+            (x.image
+              ? '<img alt="" loading="lazy" src="' + esc(x.image) + '">'
+              : "") +
+            "<h3>" +
+            esc(x.name) +
+            "</h3><p>" +
+            esc(x.detail || "") +
+            "</p>" +
+            (request.op === "food" && x.id && x.price === undefined
+              ? btn("Menu", "restaurant:" + i) +
+                (address ? btn("Coupons", "coupons:" + i) : "")
+              : request.op === "track" && x.id
+                ? btn("ETA", "eta:" + i)
+                : "") +
+            "</article>",
+        )
+        .join("") +
+      "</div>" +
+      (payload.rows?.length > pageSize
+        ? btn("Show more", "moreRows")
+        : payload.more || payload.nextOffset != null
+          ? btn("Next page", "remote:next")
+          : "") +
+      "<details><summary>Connection diagnostics</summary>" +
+      esc(
+        [
+          channel ? "Authenticated · " + channel : "Disconnected",
+          mode,
+          address ? "Saved address" : source(),
+          last.tool,
+          last.at,
+          last.latency != null ? last.latency + " ms" : "",
+          last.count != null ? last.count + " records" : "",
+          status,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      "</details>",
+  );
+}
+buttons.moreRows = () => (pageSize += 12);
+buttons.remote = async (op, extra = {}) => {
+  liveQuery = $("#findLive")?.value || liveQuery;
+  const body =
+    op === "next"
+      ? {
+          ...request,
+          page: (request.page || 1) + 1,
+          offset: payload.nextOffset || 0,
+        }
+      : { op, q: liveQuery, ...coordinates(), addressId: address, ...extra };
+  active?.abort();
+  const job = (active = new AbortController());
+  status = "Looking up…";
+  request = body;
+  payload = {};
+  pageSize = 12;
+  draw();
+  try {
+    const r = await fetch("/api/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any([job.signal, AbortSignal.timeout(25000)]),
+    });
+    const data = await r.json();
+    if (job !== active || job.signal.aborted) return;
+    if (!r.ok || data.unrecognised) {
+      status = data.error || "Unsupported response. No live data displayed.";
+      return;
+    }
+    last = {
+      at: data.at,
+      latency: data.latency,
+      count: data.rows.length,
+      tool: data.tool,
+    };
+    payload = data;
+    if (body.op === "addresses") {
+      addresses = data.rows;
+      address = "";
+      payload = { ...data, rows: [] };
+    }
+    status = !data.rows.length
+      ? "No results for this lookup."
+      : body.op === "addresses"
+        ? "Select a saved address above."
+        : "Swiggy response · " +
+          data.rows.length +
+          " results · " +
+          new Date().toLocaleTimeString();
+  } catch {
+    if (!job.signal.aborted)
+      status = "Service unavailable or timed out. Retry or choose Demo.";
+  }
+};
+for (const op of ["restaurant", "coupons", "eta"])
+  buttons[op] = (i) =>
+    buttons.remote(op === "eta" ? "status" : op, {
+      [op === "eta" ? "orderId" : "restaurantId"]: payload.rows[i].id,
+    });
+document.addEventListener("change", (e) => {
+  if (e.target.id === "livePlace") {
+    active?.abort();
+    address = e.target.value;
+    payload = {};
+    status = "Location changed. Search again.";
+    draw();
+  }
+});
+buttons.mode = (v) => {
+  clearLive();
+  mode = v;
+};
+function providerView(dine) {
+  const connected = channel === (dine ? "dineout" : "food");
+  return (
+    '<div class="bar">' +
+    btn("Demo", "mode:Demo", mode === "Demo" ? "on" : "") +
+    (connected
+      ? ["Live", "Hybrid"]
+          .map((v) => btn(v, "mode:" + v, mode === v ? "on" : ""))
+          .join("")
+      : '<a href="/api/connect' +
+        (dine ? "?channel=dineout" : "") +
+        '">Connect ' +
+        (dine ? "Dineout" : "Food") +
+        "</a>") +
+    "</div>" +
+    (connected && mode !== "Demo" ? discovery() : "") +
+    (connected && mode === "Live"
+      ? ""
+      : "<small>Simulated catalogue &amp; checkout</small>" + offline[+dine]())
+  );
+}
+views[0] = () => providerView(false);
+views[5] = () => providerView(true);
+try {
+  channel = (await (await fetch("/api/status")).json()).channel;
+} catch {}
+if (channel) {
+  mode = "Live";
+  page = channel === "food" ? 0 : 5;
+}
+if (location.search === "?failed") buttons.connect();
 draw();
+if (channel)
+  await buttons.remote(channel === "food" ? "addresses" : "dineout").then(draw);

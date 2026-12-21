@@ -872,3 +872,19 @@ dialog .notice {
     letter-spacing: -0.8px;
   }
 }
+.listings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 18px;
+}
+.listings article {
+  border-top: 1px solid #eee;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.listings img {
+  width: 100%;
+  height: 148px;
+  object-fit: cover;
+  border-radius: 18px;
+}

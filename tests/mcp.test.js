@@ -21,7 +21,10 @@ test("MCP read-only boundary and structured data", async () => {
     name: "get_food_cart",
     a: { addressId: "12" },
   });
-  assert.equal(operation("dineout", "cafe")[0], "search_restaurants_dineout");
+  assert.equal(
+    operation("dineout", "cafe", null, { latitude: 1, longitude: 2 })[0],
+    "search_restaurants_dineout",
+  );
   assert.throws(() => operation("place_food_order", "a"));
   assert.throws(() => operation("cart", ""));
 });
@@ -46,7 +49,8 @@ test("Address lines and payment details remain outside the view", () => {
   assert.throws(() => project("food", { success: false }));
 });
 test("Read-only area search and saved address search", () => {
-  assert.equal(operation("menu", "dal")[1].latitude, 20.353);
+  assert.throws(() => operation("menu", "dal"));
+  assert.equal(operation("food", "dal", "X")[1].addressId, "X");
   assert.deepEqual(operation("menu", "dal", "A")[1], {
     query: "dal",
     addressId: "A",
@@ -62,4 +66,33 @@ test("Read-only area search and saved address search", () => {
     "Lunch deal",
   );
   assert.ok(project("food", ["opaque"]).unrecognised);
+});
+test("Tool discovery and text fallback", async () => {
+  const client = {
+    listTools: async () => ({
+      tools: [
+        {
+          name: "search_menu",
+          inputSchema: { type: "object", required: ["addressId"] },
+        },
+      ],
+    }),
+    callTool: async () => ({
+      content: [
+        { type: "text", text: '{"items":[{"name":"Dal","price":240}]}' },
+      ],
+    }),
+  };
+  assert.equal(
+    project("menu", await callReadOnly(client, "menu", "dal", "abc")).rows[0]
+      .units,
+    undefined,
+  );
+  await assert.rejects(callReadOnly(client, "food", "dal", "abc"));
+  assert.equal(
+    project("restaurant", {
+      data: { categories: [{ title: "Sides", items: [{ name: "A" }] }] },
+    }).rows[0].category,
+    "Sides",
+  );
 });
