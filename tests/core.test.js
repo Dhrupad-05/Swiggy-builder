@@ -140,3 +140,8 @@ test("Offer decisions bind to the original terms and block duplicate logging", (
   assert.ok(!m.canRespond({ ...s, amount: 760 }, "Recorded"));
   assert.ok(!m.canRespond({ ...s, ack: "Recorded" }, "Recorded"));
 });
+import demo from "../data/demo.json" with { type: "json" };
+test("Browser previews match Python checkout inputs", () => {
+  assert.deepEqual(m.menu, demo.menu);
+  assert.deepEqual(m.partners, demo.partners);
+});

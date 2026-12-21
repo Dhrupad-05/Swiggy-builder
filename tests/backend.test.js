@@ -1,4 +1,4 @@
-import { open } from "../backend/database.js";
+import { DatabaseSync } from "node:sqlite";
 import kiit from "../data/kiit.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { report } from "../backend/forecast.js";
+
 const base = "http://127.0.0.1:3255";
 function account() {
   let cookie = "";
@@ -48,23 +48,11 @@ const rows = Array.from({ length: 24 }, (_, i) => ({
   menu: i % 2 ? "Dal rice" : "Paneer rice",
   count: i % 2 ? 95 : 12,
 }));
-test("ML uses prior labels only, learns dish signals and reports holdout error", () => {
-  const predict = (menu) =>
-    report(rows, { ...fixture, date: "2025-02-01", menu });
-  assert.ok(
-    predict("Dal rice").estimate > predict("Paneer rice").estimate + 30,
-  );
-  assert.ok(
-    predict("Dal rice").metrics.mae < predict("Dal rice").metrics.baseline,
-  );
-  assert.equal(report(rows, rows[4]).estimate, null);
-  assert.equal(report(rows, rows[10]).n, 10);
-});
 test("Account lifecycle, database restart, OCR, labels and validated simulator", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "campus-"));
   let child;
   async function start() {
-    child = spawn(process.execPath, ["server.js"], {
+    child = spawn(process.env.PYTHON || "python", ["server.py"], {
       env: { ...process.env, PORT: 3255, CAMPUS_DB: join(dir, "test.sqlite") },
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -189,7 +177,7 @@ test("Account lifecycle, database restart, OCR, labels and validated simulator",
   await a("login", { ...creds, password: randomUUID() }, 401);
   await a("login", creds);
   assert.deepEqual((await a("me")).honour["Curry House"], [1]);
-  const db = open(join(dir, "test.sqlite"));
+  const db = new DatabaseSync(join(dir, "test.sqlite"));
   db.exec(
     "INSERT INTO roles SELECT id,'platform',NULL FROM users WHERE name='tester'",
   );

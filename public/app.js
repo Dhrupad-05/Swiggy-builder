@@ -1550,7 +1550,6 @@ function archive(rows, shared) {
         .join("")
     : '<p class="muted">No menus here yet.</p>';
 }
-import { weekly } from "./weekly.js";
 const questions = {
   satisfied: "Satisfied with the mess meal?",
   ate: "Ate it? Choose No if skipped",
@@ -1752,9 +1751,9 @@ document.addEventListener("change", async (e) => {
   form.elements.count.value = "";
   form.querySelector("input[required][type=checkbox]").checked = false;
   try {
-    const { text, confidence } = await api("scan", file);
+    const { text, confidence, segments } = await api("scan", file);
     form.elements.menu.value = text.slice(0, 600);
-    const rows = weekly(text);
+    const rows = segments;
     form.querySelector("#segments")?.remove();
     if (rows.length) {
       const select = document.createElement("select");

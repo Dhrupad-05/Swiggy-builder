@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-const server = spawn(process.execPath, ["server.js"], {
+const server = spawn(process.env.PYTHON || "python", ["server.py"], {
   env: { ...process.env, CAMPUS_DB: ":memory:", PORT: "3196" },
   stdio: ["ignore", "pipe", "inherit"],
 });
