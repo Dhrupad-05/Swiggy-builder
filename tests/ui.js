@@ -180,6 +180,20 @@ try {
       assert(
         !(await p.evaluate(() => localStorage.campus.includes("test-id"))),
       );
+      await click("page:7");
+      await p.locator("#atlas .dot").first().waitFor();
+      await p.locator("#where").fill("kp-7c");
+      await check("KP 7C");
+      await p.locator("#placeList .row").filter({hasText:"KP 7C"}).locator("button").click();
+      await check("KP 7C");
+      await click("page:7");
+      await p.evaluate(() =>
+        Object.defineProperty(navigator, "geolocation", {
+          value: { getCurrentPosition: (_, deny) => deny() },
+        }),
+      );
+      await click("gps");
+      await check("Location unavailable");
       assert.deepEqual(errors, []);
       await p.close();
       console.log("Passed", width);

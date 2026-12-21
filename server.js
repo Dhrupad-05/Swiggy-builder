@@ -13,11 +13,11 @@ createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.swiggy.com blob: data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.swiggy.com https://tile.openstreetmap.org blob: data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   );
   if (!["localhost", "127.0.0.1"].includes(req.headers.host?.split(":")[0]))
     return res.writeHead(403).end();
-  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Referrer-Policy", "strict-origin");
   res.setHeader("Cache-Control", "no-store");
   try {
     if (url.pathname.startsWith("/campus/"))
@@ -26,7 +26,14 @@ createServer(async (req, res) => {
       return await bridge(req, res, url, port);
     let file = url.pathname == "/" ? "index.html" : url.pathname.slice(1);
     if (!/^[\w-]+\.(js|css|html|jpg)$/.test(file)) throw Error();
-    const data = await readFile("public/" + file);
+    const files = {
+      "leaflet.js": "leaflet/dist/leaflet.js",
+      "leaflet.css": "leaflet/dist/leaflet.css",
+      "h3.js": "h3-js/dist/h3-js.umd.js",
+    };
+    const data = await readFile(
+      files[file] ? "node_modules/" + files[file] : "public/" + file,
+    );
     res.setHeader(
       "Content-Type",
       {

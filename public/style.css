@@ -888,3 +888,57 @@ dialog .notice {
   object-fit: cover;
   border-radius: 18px;
 }
+#atlas {
+  height: clamp(330px, 52vh, 620px);
+  border-radius: 18px;
+  isolation: isolate;
+  background-color: #f0f4ef;
+  background-image:
+    linear-gradient(#cad9cd66 1px, transparent 1px),
+    linear-gradient(90deg, #cad9cd66 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+.dot {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #263e37;
+  color: white;
+  border: 2px solid white;
+  box-shadow: 0 3px 9px #182b2930;
+  font-weight: 700;
+}
+.dot.chosen,
+.dot:hover {
+  background: #df4900;
+}
+#mapSlot input[type="checkbox"] {
+  display: inline;
+  width: auto;
+}
+#info,
+#placeList .row {
+  padding: 14px;
+  border-bottom: 1px solid #eee;
+  overflow-wrap: anywhere;
+}
+#placeList {
+  max-height: 55vh;
+  overflow: auto;
+}
+#mapSlot .bar {
+  flex-wrap: wrap;
+}
+@media (max-width: 660px) {
+  #info {
+    position: sticky;
+    bottom: 60px;
+    background: white;
+    border-radius: 16px;
+    max-height: 180px;
+    overflow: auto;
+    z-index: 2;
+    box-shadow: 0 4px 18px #0001;
+  }
+}
+.top .loc{min-width:0;white-space:normal;overflow-wrap:anywhere}

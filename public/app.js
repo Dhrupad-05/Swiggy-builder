@@ -1,3 +1,4 @@
+import { mount } from "./map.js";
 import { api, authentication, notice, weekday } from "./client.js";
 let profile;
 try {
@@ -185,6 +186,22 @@ function draw() {
   $("header").innerHTML =
     `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Cart · " + sum(), "cart", "primary")}</div><nav>${tabs.map((t, i) => btn(t, "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
   $("main").innerHTML = views[page]();
+  mount(
+    $("#mapSlot"),
+    [
+      ...places,
+      ...(payload.rows || [])
+        .filter((x) => x.point)
+        .map((x) => ({ ...x, kind: "restaurant" })),
+    ],
+    building(s.hostel),
+    fix,
+    (p) => {
+      locationSequence++;
+      updateFix(p, 0, "Map pin");
+    },
+    esc,
+  );
   $("nav").scrollLeft = left;
   document
     .querySelectorAll("main details")
