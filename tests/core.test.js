@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as m from "../public/model.js";
+import * as m from "../frontend/model.js";
 test("0 cart, coupon and single kitchen", () => {
   assert.equal(m.change({ 1: 1 }, 0, 1), null);
   assert.deepEqual(m.change({ 1: 1 }, 1, -1), {});

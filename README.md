@@ -84,10 +84,10 @@ flowchart TD
 
 | Layer | Implementation |
 | --- | --- |
-| Frontend | `public/` · native HTML/CSS/JS, demo calculations and views |
+| Frontend | `frontend/` · native HTML/CSS/JS, demo calculations and views |
 | API and authentication | `server.py`, `backend/api.py` · FastAPI, Uvicorn, salted scrypt passwords and scoped session cookies |
 | Business rules | `backend/commerce.py` · signed-in orders, pricing, pickup feasibility, reservations, catering and dining workflows |
-| Geospatial and campus administration | `backend/database.py`, `backend/admin.py`, `public/map.js`, `public/grid.js` · SQLite, H3, Shapely, Leaflet |
+| Geospatial and campus administration | `backend/database.py`, `backend/admin.py`, `frontend/map.js`, `frontend/grid.js` · SQLite, H3, Shapely, Leaflet |
 | Learning and menu contributions | `backend/learning.py`, `backend/ocr.py` · Python regression/classification, Pillow and Tesseract |
 | Provider integration | `backend/swiggy.py` · Python MCP SDK, HTTPX, OAuth and tool schema validation |
 | Data and verification | `data/`, `migrations/`, `tests/` · sourced directory, sample catalogue, storage migrations, unit/integration and Playwright browser tests |
