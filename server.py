@@ -133,7 +133,7 @@ async def assets(file: str = "index.html"):
     path = (
         ROOT / "node_modules" / packages[file]
         if file in packages
-        else ROOT / "public" / file
+        else ROOT / "frontend" / file
     )
     require(path.is_file(), "Missing file", 404)
     return FileResponse(

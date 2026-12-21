@@ -1,7 +1,7 @@
 import kiit from "../data/kiit.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nearby, valid } from "../public/geo.js";
+import { nearby, valid } from "../frontend/geo.js";
 test("Overlaps, poor accuracy and remote positions require correction", () => {
   const campus = {
     kind: "campus",
@@ -19,7 +19,7 @@ test("Overlaps, poor accuracy and remote positions require correction", () => {
   assert(!valid([null, 0]));
   assert.equal(nearby(kiit.places, [0, 0]).points.length, 0);
 });
-import { rankGates } from "../public/routes.js";
+import { rankGates } from "../frontend/routes.js";
 test("Unreviewed paths, restrictions and shared capacity fail closed", () => {
   const a = { id: "a", campus: "test", kind: "hostel", point: [0, 0] },
     b = {

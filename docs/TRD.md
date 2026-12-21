@@ -2,8 +2,8 @@
 Use Node 24, browser ES modules and the locked MCP SDK. Keep the local web server loopback-only. Serve a fixed directory with a basename allowlist. No public hosting. The competition permits simulated transactions. A single local user can play the resident, campus desk and merchant roles.
 
 ## Components
-- public/index.html and style.css define the responsive app. public/app.js renders views and handles actions through data-do and data-key. Only guest mode persists in localStorage under campus. Signed-in data uses [the campus backend](BACKEND.md). Keep provider projections only in transient browser memory.
-- public/model.js owns food fixtures and deterministic functions. Cart keys are numeric dish IDs pointing to positive quantities up to 20. One kitchen per cart. The interface displays six recent orders. Signed-in meals, observations, reviews, carts, budget locks, orders and visit outcomes use SQLite. Transient filters, votes and simulated desk settings remain local.
+- frontend/index.html and style.css define the responsive app. frontend/app.js renders views and handles actions through data-do and data-key. Only guest mode persists in localStorage under campus. Signed-in data uses [the campus backend](BACKEND.md). Keep provider projections only in transient browser memory.
+- frontend/model.js owns food fixtures and deterministic functions. Cart keys are numeric dish IDs pointing to positive quantities up to 20. One kitchen per cart. The interface displays six recent orders. Signed-in meals, observations, reviews, carts, budget locks, orders and visit outcomes use SQLite. Transient filters, votes and simulated desk settings remain local.
 - server.js serves static files and passes /api requests to mcp.js. OAuth tokens, state and PKCE material reside in memory. See MCP.md for security limits.
 - tests/core.test.js and tests/mcp.test.js exercise domain and adapter boundaries. tests/ui.js launches an isolated server and browser.
 
