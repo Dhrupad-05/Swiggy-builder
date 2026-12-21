@@ -199,7 +199,10 @@ function draw() {
     fix,
     (p) => {
       locationSequence++;
-      updateFix(p, 0, "Map pin");
+      if (drawing) {
+        outline.push(p);
+        draw();
+      } else updateFix(p, 0, "Map pin");
     },
     esc,
     (map, L, slot) => {
@@ -211,6 +214,10 @@ function draw() {
               map,
             );
             map.fitBounds(line.getBounds());
+          }
+          if (slot.isConnected && drawing && outline.length) {
+            L.polyline(outline).addTo(map);
+            map.setView(outline.at(-1), 16);
           }
           if (slot.isConnected) hex?.grid(map, L, slot, rows);
         });
@@ -1143,9 +1150,173 @@ views[5] = () => {
   );
 };
 let registering = false;
+let desk,
+  outline = [],
+  drawing = false;
+const elevated = user && s.access?.role !== "student",
+  manager = ["admin", "platform"].includes(s.access?.role);
+buttons.missing = async () => {
+  if (!user) return buttons.account();
+  const description = prompt(
+    "Which university, campus or building is missing? No personal details.",
+  );
+  if (description) {
+    await api("manage", {
+      op: "request",
+      description,
+      campus: confirm("Is this on your selected campus?")
+        ? building(s.hostel)?.campus
+        : null,
+    });
+    notice("Sent for local review. No change to access.");
+  }
+};
+buttons.desk = async () => {
+  desk = await api("manage", { op: "review" });
+  show(
+    () =>
+      "<h2>Campus review · " +
+      esc(s.access.role) +
+      "</h2>" +
+      desk.requests
+        .map(
+          (x) =>
+            "<p>" +
+            esc(x.description) +
+            (manager ? btn("Resolve", "resolve:" + x.id) : "") +
+            "</p>",
+        )
+        .join("") +
+      "<h3>Shared menu versions</h3><small>Choosing a version replaces any prior approved entry for that slot.</small>" +
+      desk.menus
+        .map(
+          (x, i) =>
+            "<p>" +
+            placeName(x.hostel) +
+            " · " +
+            x.date +
+            " · " +
+            x.meal +
+            " · " +
+            esc(x.menu) +
+            (manager ? btn("Approve", "approve:" + i) : "") +
+            "</p>",
+        )
+        .join("") +
+      "<h3>Aggregate demand and models</h3><pre>" +
+      esc(
+        JSON.stringify({ density: desk.density, models: desk.models }, null, 2),
+      ) +
+      "</pre>" +
+      (manager
+        ? "<h3>Registry &amp; operations</h3>" +
+          btn("Draw boundary", "outline") +
+          '<form id="operations"><label>Operation<select name="action"><option value="import">University, campus and directory</option><option value="policy">Pickup policy</option><option value="observation">Verified count</option></select></label><label>Load JSON<input type="file" accept=".json" id="jsonfile"></label><label>Review data<textarea rows="10" name="json" required>' +
+          esc(JSON.stringify(example("import"), null, 2)) +
+          '</textarea></label><button class="primary">Validate and save</button><output></output></form>'
+        : ""),
+  );
+};
+function example(op) {
+  const x = building(s.hostel),
+    place =
+      places.find((p) => p.kind === "pickup" && p.campus === x?.campus)?.id ||
+      "";
+  if (op === "policy")
+    return {
+      place,
+      policy: {
+        allowed: false,
+        open: "",
+        close: "",
+        curfew: "",
+        days: [],
+        capacity: 1,
+        paths: [],
+      },
+    };
+  if (op === "observation")
+    return {
+      place: s.hostel,
+      date: "",
+      meal: s.meal,
+      menu: "",
+      source: "",
+      amount: null,
+    };
+  return {
+    university: {
+      id: x?.university,
+      name: x?.universityName,
+      city: x?.city,
+      state: x?.state,
+    },
+    campus: { id: x?.campus, name: x?.campusName },
+    source: "",
+    date: new Date().toISOString().slice(0, 10),
+    places: [
+      {
+        id: "",
+        name: "",
+        kind: outline.length ? "campus" : "hostel",
+        ...(outline.length ? { boundary: [...outline, outline[0]] } : {}),
+      },
+    ],
+  };
+}
+buttons.resolve = async (id) => {
+  await api("manage", { op: "close", id: +id });
+  return buttons.desk();
+};
+buttons.approve = async (i) => {
+  const x = desk.menus[i];
+  await api("manage", { ...x, op: "approve", place: x.hostel });
+  notice("Approved. Reload Support us to view.");
+};
+buttons.outline = () => {
+  drawing = true;
+  outline = [];
+  buttons.page(7);
+};
+buttons.finish = () => {
+  if (outline.length < 3) throw Error("Select at least three corners.");
+  drawing = false;
+  return buttons.desk();
+};
+buttons.cancelDraw = () => {
+  drawing = false;
+  outline = [];
+};
+document.addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.form?.id !== "operations") return;
+  if (el.name === "action")
+    el.form.elements.json.value = JSON.stringify(example(el.value), null, 2);
+  if (el.id === "jsonfile" && el.files[0]?.size <= 524288)
+    el.form.elements.json.value = await el.files[0].text();
+});
+document.addEventListener("submit", async (e) => {
+  const form = e.target;
+  if (form.id !== "operations") return;
+  e.preventDefault();
+  try {
+    const op = form.elements.namedItem("action").value,
+      doc = JSON.parse(form.elements.json.value);
+    await api("manage", op === "import" ? { op, doc } : { ...doc, op });
+    location.reload();
+  } catch (err) {
+    form.querySelector("output").textContent = err.message;
+  }
+});
+
 buttons.account = () => {
   registering = false;
-  show(() => authentication(esc, user, false));
+  show(
+    () =>
+      authentication(esc, user, false) +
+      (elevated ? btn("Campus review", "desk") : "") +
+      btn("Request missing location", "missing"),
+  );
 };
 buttons.register = () => {
   registering = true;
@@ -1471,6 +1642,22 @@ views[6] = () =>
       archive(s.entries, false) +
       '</div><hr><h3>Shared by students</h3><small>Unverified contributions · review before using</small><div class="archive">' +
       archive(s.sharedEntries, true) +
+      "<h3>Campus approved</h3>" +
+      s.approved
+        .map(
+          (r, i) =>
+            "<p>" +
+            placeName(r.hostel) +
+            " · " +
+            r.date +
+            " · " +
+            r.meal +
+            " " +
+            esc(r.menu) +
+            btn("Copy", "approved:" + i) +
+            "</p>",
+        )
+        .join("") +
       "</div></aside></div>"
     : panel(
         "<h3>Save a menu to your account</h3><p>Sign in to scan photos, share menus or train on your observed counts. Guest mode still supports manual menu editing.</p>" +
@@ -1486,6 +1673,8 @@ buttons.edit = (i) => {
   startDraft(s.entries[i]);
   scrollTo(0, 0);
 };
+buttons.approved = (i) =>
+  startDraft({ ...s.approved[i], shared: false, count: null });
 buttons.copy = (i) => {
   startDraft({ ...s.sharedEntries[i], shared: false, count: null });
   scrollTo(0, 0);
@@ -1835,6 +2024,10 @@ views[7] = () =>
   esc(geoMessage) +
   "</p>" +
   (fix ? btn("Search Swiggy near pin", "usePin") : "") +
+  (drawing
+    ? btn("Review " + outline.length + " corners", "finish") +
+      btn("Cancel", "cancelDraw")
+    : btn("Request missing place", "missing")) +
   '<div id="mapSlot"></div><div class="fields"><label>Latitude<input id="lat" type="number" step="any" value="' +
   (fix?.point[0] ?? "") +
   '"></label><label>Longitude<input id="lng" type="number" step="any" value="' +

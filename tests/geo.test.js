@@ -97,3 +97,26 @@ test("Unreviewed paths, restrictions and shared capacity fail closed", () => {
   });
   assert.equal(run().reason, "Restricted");
 });
+import { manage } from "../backend/admin.js";
+test("Student requests remain pending, contributors cannot approve, admins scoped", () => {
+  const db = open(":memory:");
+  db.exec("INSERT INTO users VALUES(1,'test','','')");
+  const job = {
+    op: "import",
+    doc: {
+      ...kiit,
+      campus: { id: "other", name: "Test" },
+      places: [{ id: "other1", name: "A", kind: "hostel" }],
+    },
+  };
+  assert.throws(() => manage(db, 1, job));
+  manage(db, 1, { op: "request", description: "Missing location" });
+  db.exec("INSERT INTO roles VALUES(1,'contributor','kiit-bbs')");
+  assert.equal(manage(db, 1, { op: "review" }).requests.length, 0);
+  assert.throws(() => manage(db, 1, job));
+  db.exec("UPDATE roles SET role='admin'");
+  assert.throws(() => manage(db, 1, job));
+  db.exec("UPDATE roles SET role='platform'");
+  manage(db, 1, job);
+  assert.equal(resolve(db, "A"), "other1");
+});

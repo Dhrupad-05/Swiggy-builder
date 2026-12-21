@@ -1,3 +1,4 @@
+import { manage, role } from "./admin.js";
 import { models, feedback } from "./learning.js";
 import { reserve, loads } from "./pickups.js";
 import { resolve, directory } from "./registry.js";
@@ -116,6 +117,12 @@ function summary(user) {
     if (r.outcome != null) (honour[r.restaurant] ??= []).push(r.outcome);
   return {
     ...budget(user),
+    access: role(db, user),
+    approved: db
+      .prepare(
+        "SELECT place hostel,date,meal,menu FROM approved ORDER BY date DESC LIMIT 100",
+      )
+      .all(),
     sharedEntries,
     orders: orders.slice(0, 6),
     reserved,
@@ -130,6 +137,7 @@ function summary(user) {
   };
 }
 function action(user, op, input) {
+  if (op === "manage") return manage(db, user, input);
   if (op === "feedback") return feedback(db, user, input, slot);
   if (op === "versions")
     return db
@@ -398,7 +406,9 @@ export async function campus(req, res, op) {
     }
     if (req.headers["content-type"]?.split(";")[0] !== "application/json")
       fail(415, "Expected JSON.");
-    const body = JSON.parse((await read(req, 16384)).toString());
+    const body = JSON.parse(
+      (await read(req, op === "manage" ? 524288 : 16384)).toString(),
+    );
     if (!body || Array.isArray(body) || typeof body !== "object")
       fail(400, "Invalid request.");
     if (login)

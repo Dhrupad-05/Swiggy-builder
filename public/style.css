@@ -941,4 +941,17 @@ dialog .notice {
     box-shadow: 0 4px 18px #0001;
   }
 }
-.top .loc{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.top .loc {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+}
+dialog textarea {
+  width: 100%;
+}

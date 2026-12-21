@@ -29,7 +29,7 @@ Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, det
 - [x] M11 Index H3 cells and suppress low participation demand layers · Node and both responsive suites passed
 - [x] M12 Rank campus pickup routes and enforce shared slot capacity · Node and both responsive suites passed
 - [x] M13 Separate personal feedback and reviewed counts with temporal validation · Node and both responsive suites passed
-- [ ] M14 
+- [x] M14 Add scoped directory onboarding and campus review permissions · Node and both responsive suites passed
 - [ ] M15 
 - [ ] M16 
 - [ ] M17 
