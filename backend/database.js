@@ -23,5 +23,8 @@ export function open(file = process.env.CAMPUS_DB || ".data/campus.sqlite") {
   db.exec(
     readFileSync(new URL("../migrations/006.sql", import.meta.url), "utf8"),
   );
+  db.exec(
+    readFileSync(new URL("../migrations/007.sql", import.meta.url), "utf8"),
+  );
   return db;
 }

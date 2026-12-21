@@ -63,7 +63,7 @@ try {
       .setInputFiles({ name: "meal.png", mimeType: "image/png", buffer: img });
     await check("OCR confidence");
     assert.match(await p.locator("textarea").inputValue(), /paneer/i);
-    await p.locator("[name=date]").fill("2025-02-12");
+    await p.locator("#contribution [name=date]").fill("2025-02-12");
     await p.locator("[name=count]").fill("17");
     await p.locator("input[type=checkbox][required]").check();
     await p.locator("#contribution button").click();

@@ -28,7 +28,10 @@ export async function scan(buffer) {
       cacheMethod: "none",
       errorHandler: () => {},
     });
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+      preserve_interword_spaces: "1",
+    });
     const { data } = await Promise.race([
       worker.recognize(input),
       new Promise((_, reject) => {

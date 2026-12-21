@@ -1,3 +1,4 @@
+import { models, feedback } from "./learning.js";
 import { reserve, loads } from "./pickups.js";
 import { resolve, directory } from "./registry.js";
 import { z } from "zod";
@@ -16,7 +17,7 @@ const slot = {
     .max(100)
     .transform((v) => resolve(db, v))
     .pipe(z.string()),
-  meal: z.enum(["Lunch", "Dinner"]),
+  meal: z.enum(["Breakfast", "Lunch", "Dinner"]),
 };
 const menuSchema = z.object({
   ...slot,
@@ -129,6 +130,13 @@ function summary(user) {
   };
 }
 function action(user, op, input) {
+  if (op === "feedback") return feedback(db, user, input, slot);
+  if (op === "versions")
+    return db
+      .prepare(
+        "SELECT * FROM versions WHERE user=? ORDER BY rowid DESC LIMIT 30",
+      )
+      .all(user);
   if (op === "preference") {
     const id = slot.hostel.parse(input.hostel);
     db.prepare("INSERT OR REPLACE INTO preferences VALUES(?,?)").run(user, id);
@@ -246,10 +254,18 @@ function action(user, op, input) {
       db.prepare(
         "DELETE FROM menus WHERE user=? AND hostel=? AND date=? AND meal=?",
       ).run(user, hostel, date, meal);
+      db.prepare(
+        "DELETE FROM versions WHERE user=? AND place=? AND date=? AND meal=?",
+      ).run(user, hostel, date, meal);
       break;
     }
-    case "forecast":
-      return report(list(user), menuSchema.parse(input));
+    case "forecast": {
+      const target = menuSchema.parse(input);
+      return {
+        ...report(list(user), target),
+        models: models(db, user, target),
+      };
+    }
     case "event": {
       const s = z
         .object({

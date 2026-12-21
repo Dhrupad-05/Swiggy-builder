@@ -495,7 +495,7 @@ views[1] = () => {
     '<h2>Mess+ · Plan your meal</h2><div class="fields">' +
     hostel() +
     field("Day", "day", M.days) +
-    field("Meal", "meal", ["Lunch", "Dinner"]) +
+    field("Meal", "meal", ["Breakfast", "Lunch", "Dinner"]) +
     "</div>" +
     panel(
       "<h3>" +
@@ -526,7 +526,7 @@ views[1] = () => {
           .join(" ") +
         "</p>",
     ) +
-    (active ? modelPanel(active) : "") +
+    (active ? modelPanel(active) + modelResults(active.models || {}) : "") +
     '<div class="row wrap"><b>' +
     f.expected +
     (active?.estimate != null
@@ -749,7 +749,9 @@ hooks.push((k) => {
     if (user)
       api("preference", { hostel: s.hostel }).catch((e) => notice(e.message));
   }
-  if (k === "meal") s.now = s.meal === "Lunch" ? "12:10" : "20:15";
+  if (k === "meal")
+    s.now =
+      s.meal === "Breakfast" ? "07:15" : s.meal === "Lunch" ? "12:10" : "20:15";
 });
 allow = (d) => !s.safe || !timing(d).reason;
 views[2] = () =>
@@ -1321,7 +1323,7 @@ function menuForm() {
   if (!draft) startDraft();
   return `<form id="contribution" class="sheet">
  <h3>1 &nbsp; Choose a meal</h3>
- <div class="fields">${choices(draft.hostel, 'name="hostel"')}<label>Menu date<input type="date" name="date" required value="${draft.date}"></label>${selector("Meal", "meal", ["Lunch", "Dinner"])}</div>
+ <div class="fields">${choices(draft.hostel, 'name="hostel"')}<label>Menu date<input type="date" name="date" required value="${draft.date}"></label>${selector("Meal", "meal", ["Breakfast", "Lunch", "Dinner"])}</div>
  <hr><h3>2 &nbsp; Read the menu</h3>
  <label class="drop">Upload a cropped menu photo<input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
  <small>English print · PNG, JPEG or WebP up to 5 MB. Crop out people, IDs and contact details. The server discards the image after OCR.</small>
@@ -1364,10 +1366,102 @@ function archive(rows, shared) {
         .join("")
     : '<p class="muted">No menus here yet.</p>';
 }
+import { weekly } from "./weekly.js";
+const questions = {
+  satisfied: "Satisfied with the mess meal?",
+  ate: "Ate it? Choose No if skipped",
+  purchase: "Bought outside food?",
+  side: "Bought an extra dish?",
+  swiggy: "Used Swiggy?",
+  visit: "Visited a restaurant?",
+};
+function feedbackForm() {
+  return (
+    '<details class="sheet"><summary>Rate a meal · no order count needed</summary><form id="feedback"><div class="fields">' +
+    choices(s.hostel, 'name="hostel"') +
+    '<label>Date<input name="date" type="date" required></label><label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option></select></label>' +
+    Object.entries(questions)
+      .map(
+        ([k, title]) =>
+          "<label>" +
+          title +
+          '<select name="' +
+          k +
+          '" required><option value="">Choose</option><option value="1">Yes</option><option value="0">No</option></select></label>',
+      )
+      .join("") +
+    '<label>Quality (1–5)<input name="quality" type="number" min="1" max="5" required></label><label>Spend · ₹<select name="spend"><option value="">Private</option><option>0-100</option><option>101-200</option><option>201-350</option><option>351+</option></select></label></div><label class="check"><input type="checkbox" name="consent">Include in monthly area aggregates</label><p>This replaces your previous response for that date and meal.</p><button class="primary">Save feedback</button><output></output></form></details>'
+  );
+}
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "feedback") return;
+  e.preventDefault();
+  const form = e.target,
+    data = Object.fromEntries(new FormData(form));
+  for (const k of [...Object.keys(questions), "quality"])
+    data[k] = Number(data[k]);
+  data.consent = !!data.consent;
+  try {
+    await api("feedback", data);
+    form.querySelector("output").textContent = "Feedback saved.";
+  } catch (err) {
+    form.querySelector("output").textContent = err.message;
+  }
+});
+function modelResults(rows) {
+  return (
+    "<h3>Other estimates</h3><small>Experimental · small samples may be unreliable</small>" +
+    Object.entries(rows)
+      .map(
+        ([k, r]) =>
+          "<p>" +
+          esc(k) +
+          " · " +
+          (r.prediction == null
+            ? "Insufficient data"
+            : ["purchase", "satisfied"].includes(k)
+              ? Math.round(100 * r.prediction) + "%"
+              : r.prediction + " orders") +
+          " · " +
+          r.n +
+          " prior rows</p>" +
+          (r.metrics
+            ? "<details><summary>Validation</summary>" +
+              esc(JSON.stringify(r.metrics)) +
+              "</details>"
+            : ""),
+      )
+      .join("")
+  );
+}
+buttons.versions = async () => {
+  const rows = await api("versions", {});
+  show(
+    () =>
+      "<h2>Earlier menu text</h2>" +
+      (rows
+        .map(
+          (r) =>
+            "<p>" +
+            placeName(r.place) +
+            " · " +
+            r.date +
+            " · " +
+            r.meal +
+            "<br>" +
+            esc(r.menu) +
+            "</p>",
+        )
+        .join("") || "No edits yet."),
+  );
+};
+
 views[6] = () =>
-  '<section class="intro"><small>SUPPORT US &nbsp; / &nbsp; MESS+</small><h2>What’s on the mess menu?</h2><p>Scan one meal, check the dishes and get ideas for what to add.</p></section>' +
+  '<section class="intro"><small>SUPPORT US &nbsp; / &nbsp; MESS+</small><h2>What’s on the mess menu?</h2><p>Scan a weekly timetable or one meal, check the dishes and get ideas for what to add.</p></section>' +
   (user
-    ? '<div class="columns">' +
+    ? feedbackForm() +
+      btn("Menu history", "versions") +
+      '<div class="columns">' +
       menuForm() +
       '<aside class="sheet"><h3>My menus · ' +
       s.entries.length +
@@ -1445,6 +1539,28 @@ document.addEventListener("change", async (e) => {
   try {
     const { text, confidence } = await api("scan", file);
     form.elements.menu.value = text.slice(0, 600);
+    const rows = weekly(text);
+    form.querySelector("#segments")?.remove();
+    if (rows.length) {
+      const select = document.createElement("select");
+      select.id = "segments";
+      select.setAttribute("aria-label", "Choose detected meal");
+      select.add(new Option("Select detected meal and check date", ""));
+      rows.forEach((r, i) =>
+        select.add(new Option(r.day + " " + r.meal + " · " + r.menu, i)),
+      );
+      select.onchange = () => {
+        const r = rows[select.value];
+        if (!r) return;
+        form.elements.menu.value = r.menu;
+        form.elements.meal.value = r.meal;
+        status.textContent =
+          "Check that the date is a " +
+          r.day +
+          ". Correct the dishes before saving.";
+      };
+      status.after(select);
+    }
     status.textContent =
       (text
         ? "OCR confidence " + confidence + "%. Check each dish."

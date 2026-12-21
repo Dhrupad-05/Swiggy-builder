@@ -1,10 +1,13 @@
 // Fit a regularized linear model on log demand. The sparse vocabulary is
 // constructed separately inside each training fold to avoid future data.
-const features = (row) => [
+export const features = (row) => [
   ...new Set([
     "day:" + new Date(row.date + "T00:00:00Z").getUTCDay(),
     "meal:" + row.meal,
     "hostel:" + row.hostel,
+    ...["campus", "university", "cell", "event", "calendar", "weather", "prior"]
+      .filter((k) => row[k] != null)
+      .map((k) => k + ":" + row[k]),
     "period:" + row.meal + new Date(row.date + "T00:00:00Z").getUTCDay(),
     ...(row.menu
       .toLowerCase()
