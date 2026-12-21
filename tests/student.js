@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-const server = spawn(process.execPath, ["server.js"], {
+const server = spawn(process.env.PYTHON || "python", ["server.py"], {
   env: { ...process.env, CAMPUS_DB: ":memory:", PORT: "3196" },
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -23,6 +23,13 @@ try {
     .toBuffer();
   for (const width of [1280, 390]) {
     const p = await browser.newPage({ viewport: { width, height: 900 } });
+    // Keep repeated automation off the community tile server.
+    await p.route("https://tile.openstreetmap.org/**", (r) =>
+      r.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"></svg>',
+      }),
+    );
     p.setDefaultTimeout(45000);
     const errors = [];
     p.on("pageerror", (e) => {

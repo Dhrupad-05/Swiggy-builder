@@ -1,6 +1,104 @@
 let previous,
-  tiles = false,
+  tiles = localStorage.getItem("campusStreets") !== "off",
   kind = "";
+function streets(map, L, slot) {
+  const control = slot.querySelector("#streets");
+  const feedback = slot.querySelector("#streetStatus");
+  const base = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution:
+      '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
+    maxZoom: 19,
+    updateWhenIdle: true,
+    referrerPolicy: "strict-origin",
+  });
+  base.on("tileerror", () => {
+    if (tiles)
+      feedback.textContent =
+        "Street tiles unavailable. Check your connection or use the campus pins.";
+  });
+  base.on("tileload", () => {
+    if (tiles) feedback.textContent = "";
+  });
+  const toggle = () => {
+    control.checked = tiles;
+    if (tiles) {
+      feedback.textContent = "Loading streets…";
+      base.addTo(map);
+    } else {
+      base.remove();
+      feedback.textContent = "Streets hidden. Showing directory pins only.";
+    }
+  };
+  control.onchange = () => {
+    tiles = control.checked;
+    localStorage.setItem("campusStreets", tiles ? "on" : "off");
+    toggle();
+  };
+  toggle();
+}
+const toggleHTML =
+  '<label class="streets"><input id="streets" type="checkbox"> Streets · shares map area with OSM</label><small id="streetStatus" role="status"></small>';
+function overview(L, places, selected) {
+  if (selected?.point) return selected.point;
+  const points = places
+    .filter(
+      (x) => x.campus === selected?.campus && x.kind === "hostel" && x.point,
+    )
+    .map((x) => x.point);
+  if (!points.length) return null;
+  const center = L.latLngBounds(points).getCenter();
+  return [center.lat, center.lng];
+}
+function messMap(slot, L, places, selected, esc) {
+  const center = overview(L, places, selected);
+  const confirmed = !!selected?.point;
+  slot.innerHTML =
+    '<div class="mapHeading"><span><b>' +
+    esc(selected?.name || "Campus") +
+    "</b> · " +
+    (confirmed ? "Hostel location" : "Select your block for a precise pin") +
+    '</span><button data-do="expandMap">Campus Map ↗</button></div><div id="mealMap" aria-label="Hostel and nearby campus dining"></div><div class="mapLegend"><span>Hostels</span><span>Cafeterias</span>' +
+    toggleHTML +
+    "</div>";
+  if (!center) {
+    slot.querySelector("#mealMap").textContent =
+      "Choose a hostel with a known location.";
+    return;
+  }
+  const map = (previous = L.map(slot.querySelector("#mealMap"), {
+    minZoom: 2,
+    maxZoom: 19,
+    scrollWheelZoom: false,
+  }).setView(center, confirmed ? 17 : 15));
+  streets(map, L, slot);
+  for (const p of places) {
+    if (
+      !p.point ||
+      p.campus !== selected.campus ||
+      !["hostel", "cafeteria", "mess"].includes(p.kind)
+    )
+      continue;
+    const chosen = p.id === selected.id;
+    const dot = L.circleMarker(p.point, {
+      radius: chosen ? 10 : 5,
+      color: "white",
+      weight: 2,
+      fillOpacity: 1,
+      fillColor: chosen
+        ? "#e64d08"
+        : p.kind === "hostel"
+          ? "#263e37"
+          : "#087d66",
+    }).addTo(map);
+    dot.bindTooltip(esc(p.name), {
+      permanent: chosen,
+      direction: "top",
+      offset: [0, -8],
+    });
+    if (chosen) dot.bringToFront();
+    dot.on("click", () => dot.openTooltip());
+  }
+}
 export function mount(
   slot,
   places,
@@ -14,42 +112,35 @@ export function mount(
   previous = null;
   if (!slot) return;
   try {
-    const L = window.L,
-      center =
-        fix?.point ||
-        selected?.point ||
-        places.find((p) => p.campus === selected?.campus && p.point)?.point;
+    const L = window.L;
+    if (slot.id === "messMap") return messMap(slot, L, places, selected, esc);
+    const center =
+      fix?.point ||
+      overview(L, places, selected) ||
+      places.find((p) => p.campus === selected?.campus && p.point)?.point;
     slot.innerHTML =
       '<div class="bar"><button id="centerMap">Recenter</button><select aria-label="Layers" id="layers"><option value="">All places</option>' +
       [...new Set(places.map((x) => x.kind))]
         .map((k) => "<option>" + esc(k) + "</option>")
         .join("") +
-      '</select><label><input type="checkbox" id="streets"> Load streets · shares map area with OSM</label></div><div id="atlas"></div><aside id="info">Choose a marker or tap to drop a search pin. Directory pins are approximate.</aside>';
+      "</select>" +
+      toggleHTML +
+      '</div><div id="atlas" aria-label="Interactive campus map"></div><aside id="info">Choose a marker or tap to drop a search pin. Directory pins are approximate.</aside>';
     const el = (id) => slot.querySelector("#" + id);
     const map = (previous = L.map(el("atlas"), {
       minZoom: 2,
       maxZoom: 19,
-    }).setView(center || [0, 0], center ? 15 : 2));
-    const base = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-      maxZoom: 19,
-    });
-    base.on(
-      "tileerror",
-      () =>
-        (el("info").textContent =
-          "Street layer unavailable. Directory pins still work."),
-    );
-    el("streets").checked = tiles;
-    if (tiles) base.addTo(map);
-    el("streets").onchange = (e) => {
-      tiles = e.target.checked;
-      if (tiles) base.addTo(map);
-      else base.remove();
-    };
+    }).setView(
+      center || [0, 0],
+      center ? (fix || selected?.point ? 17 : 15) : 2,
+    ));
+    streets(map, L, slot);
+    L.control.scale({ imperial: false }).addTo(map);
     el("centerMap").onclick = () =>
-      map.setView(center || [0, 0], center ? 15 : 2);
+      map.setView(
+        center || [0, 0],
+        center ? (fix || selected?.point ? 17 : 15) : 2,
+      );
     const group = L.layerGroup().addTo(map);
     function render() {
       group.clearLayers();
@@ -70,7 +161,7 @@ export function mount(
         cells.get(key).push(p);
       }
       for (const items of cells.values()) {
-        const first = items[0],
+        const first = items.includes(selected) ? selected : items[0],
           multi = items.length > 1;
         const marker = L.marker(first.point, {
           title: items.map((x) => x.name).join(", "),
@@ -116,6 +207,6 @@ export function mount(
     extras(map, L, slot);
   } catch (e) {
     slot.textContent =
-      "Interactive layer unavailable. Use the directory or coordinates below.";
+      "Interactive layer unavailable. Use the campus directory.";
   }
 }

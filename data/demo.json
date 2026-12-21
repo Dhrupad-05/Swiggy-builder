@@ -1,0 +1,189 @@
+{
+  "menu": [
+    {
+      "name": "Butter chicken",
+      "shop": "Curry House",
+      "img": 1,
+      "price": 139,
+      "protein": 28,
+      "eta": 24,
+      "veg": false,
+      "side": true,
+      "id": 0
+    },
+    {
+      "name": "Paneer tikka",
+      "shop": "Tandoor Club",
+      "img": 8,
+      "price": 105,
+      "protein": 19,
+      "eta": 19,
+      "veg": true,
+      "side": true,
+      "id": 1
+    },
+    {
+      "name": "Hyderabadi biryani",
+      "shop": "Dum & Co.",
+      "img": 5,
+      "price": 179,
+      "protein": 26,
+      "eta": 31,
+      "veg": false,
+      "side": false,
+      "id": 2
+    },
+    {
+      "name": "Chickpea power bowl",
+      "shop": "Fresh Fork",
+      "img": 3,
+      "price": 115,
+      "protein": 14,
+      "eta": 16,
+      "veg": true,
+      "side": false,
+      "id": 3
+    },
+    {
+      "name": "Margherita pizza",
+      "shop": "Slice Studio",
+      "img": 4,
+      "price": 270,
+      "protein": 20,
+      "eta": 37,
+      "veg": true,
+      "side": false,
+      "id": 4
+    },
+    {
+      "name": "Chicken & naan",
+      "shop": "Curry House",
+      "img": 6,
+      "price": 215,
+      "protein": 33,
+      "eta": 24,
+      "veg": false,
+      "side": false,
+      "id": 5
+    },
+    {
+      "name": "Double cheese burger",
+      "shop": "Stack Kitchen",
+      "img": 7,
+      "price": 149,
+      "protein": 21,
+      "eta": 33,
+      "veg": false,
+      "side": false,
+      "id": 6
+    },
+    {
+      "name": "Soya masala",
+      "shop": "Tandoor Club",
+      "img": 8,
+      "price": 69,
+      "protein": 22,
+      "eta": 19,
+      "veg": true,
+      "side": true,
+      "id": 7
+    },
+    {
+      "name": "Egg curry",
+      "shop": "Curry House",
+      "img": 1,
+      "price": 79,
+      "protein": 15,
+      "eta": 24,
+      "veg": false,
+      "side": true,
+      "id": 8
+    },
+    {
+      "name": "Mint salad",
+      "shop": "Fresh Fork",
+      "img": 3,
+      "price": 49,
+      "protein": 4,
+      "eta": 16,
+      "veg": true,
+      "side": true,
+      "id": 9
+    },
+    {
+      "name": "Paneer rice bowl",
+      "shop": "Dum & Co.",
+      "img": 5,
+      "price": 149,
+      "protein": 18,
+      "eta": 31,
+      "veg": true,
+      "side": false,
+      "id": 10
+    },
+    {
+      "name": "Dal makhani",
+      "shop": "Tandoor Club",
+      "img": 6,
+      "price": 89,
+      "protein": 12,
+      "eta": 19,
+      "veg": true,
+      "side": true,
+      "id": 11
+    }
+  ],
+  "partners": [
+    [
+      "Curry House",
+      90,
+      122,
+      300,
+      80,
+      [
+        4.5,
+        4.8,
+        4.4,
+        4.9,
+        4.3,
+        4.7,
+        4.5
+      ],
+      21
+    ],
+    [
+      "Dum & Co.",
+      85,
+      115,
+      180,
+      60,
+      [
+        4.7,
+        3.8,
+        3.9,
+        4,
+        4.6,
+        4.2,
+        4.1
+      ],
+      12
+    ],
+    [
+      "Tandoor Club",
+      99,
+      131,
+      450,
+      100,
+      [
+        4.1,
+        4.6,
+        4.8,
+        3.6,
+        4,
+        4.4,
+        4.2
+      ],
+      9
+    ]
+  ]
+}
