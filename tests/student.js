@@ -53,6 +53,20 @@ try {
     await check(name);
     await click("page:6");
     await check("Choose a meal");
+    await p.locator("summary").filter({ hasText: "Rate a meal" }).click();
+    await p.locator("#feedback [name=date]").fill("2025-01-01");
+    for (const key of [
+      "satisfied",
+      "ate",
+      "purchase",
+      "side",
+      "swiggy",
+      "visit",
+    ])
+      await p.locator("#feedback [name=" + key + "]").selectOption("1");
+    await p.locator("#feedback [name=quality]").fill("4");
+    await p.locator("#feedback button").click();
+    await check("Feedback saved");
     if (process.env.SNAP)
       await p.screenshot({
         path: "/tmp/support" + width + ".png",

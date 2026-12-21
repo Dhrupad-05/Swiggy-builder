@@ -68,7 +68,7 @@ let info = () => "",
   receipt = () => ({}),
   promo = () => btn("Browse dishes ↓", "browse", "white"),
   tool = () => "",
-  locationText = () => "KIIT · Bhubaneswar";
+  locationText = () => "Choose a location";
 function cards(list) {
   return (
     '<div class="grid">' +
@@ -253,8 +253,7 @@ Object.assign(buttons, {
   close: () => dialog.close(),
   browse: () => requestAnimationFrame(() => $("#browse").scrollIntoView()),
   cart: () => show(cart),
-  location: () =>
-    show(() => "<h2>KIIT University</h2>Campus gate · Bhubaneswar"),
+  location: () => show(() => "<h2>Choose a campus</h2>"),
   veg: () => (veg = !veg),
   filter: (s) => (filter = s || ""),
   offer: () => (state.offer = !state.offer),
@@ -760,6 +759,10 @@ buttons.location = () => buttons.page(2);
 hooks.push((k) => {
   if (k === "hostel") {
     pin = null;
+    fix = null;
+    geoMessage = "";
+    placeQuery = "";
+    locationSequence++;
     s.permit = false;
     s.walk = building(s.hostel)?.legacy ? 6 : 9;
     clearLive();
@@ -1955,6 +1958,14 @@ function updateFix(p, accuracy, label, stamp = Date.now()) {
     ...nearby(hex?.candidates(places, p) || places, p, accuracy),
   };
   geoMessage =
+    (fix.candidates.length
+      ? "Nearby · " +
+        fix.candidates
+          .slice(0, 4)
+          .map((x) => x.name)
+          .join(", ") +
+        " · "
+      : "") +
     label +
     " · " +
     new Date(stamp).toLocaleTimeString() +
@@ -1972,6 +1983,7 @@ buttons.gps = () => {
   const seq = ++locationSequence;
   const denied = () => {
     if (seq === locationSequence) {
+      fix = null;
       geoMessage =
         "Location unavailable. Search by campus or enter coordinates.";
       draw();
@@ -2002,14 +2014,32 @@ buttons.inspectPin = () => {
 buttons.usePin = () => {
   clearLive();
   pin = fix.point;
+  if (channel) {
+    mode = "Live";
+    buttons.page(channel === "food" ? 0 : 5);
+    draw();
+    return buttons.remote(channel === "food" ? "food" : "dineout");
+  }
   buttons.page(0);
 };
 buttons.destination = (id) => {
   if (!building(id)) return;
+  locationSequence++;
+  fix = null;
+  geoMessage = "";
+  placeQuery = "";
   pin = null;
   s.hostel = id;
   hooks.forEach((h) => h("hostel"));
-  buttons.page(0);
+  buttons.page(channel === "dineout" && mode !== "Demo" ? 5 : 0);
+  if (channel && mode !== "Demo") {
+    draw();
+    return buttons.remote(channel === "food" ? "food" : "dineout");
+  }
+};
+buttons.focusPlace = (id) => {
+  const x = places.find((p) => p.id === id);
+  if (x?.point) updateFix(x.point, 0, x.name);
 };
 function results() {
   const rows = placeQuery
@@ -2037,7 +2067,9 @@ function results() {
             "</small></span>" +
             (x.kind === "hostel" && !x.legacy
               ? btn("Choose", "destination:" + x.id)
-              : "") +
+              : x.point
+                ? btn("View pin", "focusPlace:" + x.id)
+                : "") +
             "</div>",
         )
         .join("")
@@ -2214,6 +2246,7 @@ function discovery() {
 buttons.moreRows = () => (pageSize += 12);
 buttons.remote = async (op, extra = {}) => {
   liveQuery = $("#findLive")?.value || liveQuery;
+  active?.abort();
   if (
     ["food", "menu", "restaurant", "dineout"].includes(op) &&
     !address &&

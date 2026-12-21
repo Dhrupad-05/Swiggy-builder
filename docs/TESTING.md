@@ -33,3 +33,6 @@ Use Node 24, npm ci and the following commands. Set CHROME as shown above for bo
 - npm run test:student uses port 3196 and an in-memory database. It registers isolated accounts, uploads an English test image, loads artificial historical counts, checks the fitted forecast, restores a saved budget and basket, handles event and visit records, signs out and signs in again. Use disposable accounts only.
 
 The dataset in tests is artificial. The training test checks directional learning and chronological separation, not measured campus accuracy. The OCR test covers printed English on a clear background. Multicolumn timetables and poor lighting require manual review.
+
+## Location release
+After npm ci run npm test, npm run test:ui and npm run test:student. The release passed 32 Node tests and two browser suites at 1280 and 390 px. Coverage includes alias resolution against all 54 entries, a v3 upgrade with shared data, scope checks, spatial overlap, H3 parent boundaries, GPS denial, restricted routes, parallel accounts competing for one slot, privacy suppression, menu extraction, feedback, temporal splits, model registration, nested provider menus and address selection. Browser provider responses are intercepted. No authenticated account or physical field test is implied.

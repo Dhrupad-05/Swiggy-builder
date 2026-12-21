@@ -1,3 +1,5 @@
+import { open } from "../backend/database.js";
+import kiit from "../data/kiit.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -187,4 +189,77 @@ test("Account lifecycle, database restart, OCR, labels and validated simulator",
   await a("login", { ...creds, password: randomUUID() }, 401);
   await a("login", creds);
   assert.deepEqual((await a("me")).honour["Curry House"], [1]);
+  const db = open(join(dir, "test.sqlite"));
+  db.exec(
+    "INSERT INTO roles SELECT id,'platform',NULL FROM users WHERE name='tester'",
+  );
+  await b("manage", { op: "review" }, 403);
+  const dirDoc = {
+    ...kiit,
+    places: [
+      {
+        id: "fixturepickup",
+        name: "Test gate",
+        kind: "pickup",
+        point: [20.3513, 85.816314],
+      },
+    ],
+  };
+  await a("manage", { op: "import", doc: dirDoc });
+  await a("manage", {
+    op: "policy",
+    place: "fixturepickup",
+    policy: {
+      open: "10:00",
+      close: "22:00",
+      curfew: "21:30",
+      capacity: 1,
+      days: ["Thu"],
+      allowed: true,
+      paths: [
+        {
+          from: "kn130",
+          line: [
+            [20.351226, 85.816314],
+            [20.3513, 85.816314],
+          ],
+        },
+      ],
+    },
+  });
+  const answers = {
+    ...fixture,
+    consent: false,
+    ate: 1,
+    side: 0,
+    swiggy: 0,
+    visit: 0,
+    purchase: 0,
+    satisfied: 1,
+    quality: 4,
+    spend: "",
+  };
+  await a("feedback", answers);
+  await a("feedback", { ...answers, quality: 5 });
+  assert.equal(db.prepare("SELECT count(*) n FROM signals").get().n, 1);
+  const pickup = {
+    ...order,
+    hostel: "KP 7AB",
+    pickupId: "fixturepickup",
+    pool: true,
+    now: "18:00",
+    curfew: "22:00",
+  };
+  const attempts = await Promise.allSettled(
+    [a, b].map((client) =>
+      client("order", { ...pickup, request: randomUUID() }),
+    ),
+  );
+  assert.equal(attempts.filter((x) => x.status === "fulfilled").length, 1);
+  assert.match(
+    attempts.find((x) => x.status === "rejected").reason.message,
+    /slots/,
+  );
+  assert.equal(db.prepare("SELECT count(*) n FROM reservations").get().n, 1);
+  db.close();
 });

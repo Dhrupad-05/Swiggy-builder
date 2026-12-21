@@ -114,3 +114,31 @@ test("Token refresh state, invalidation, redaction and unsafe coordinates", () =
   );
   assert(!project("food", { restaurants: [{ name: "X" }] }).rows[0].point);
 });
+test("Documented menu nesting and scoped lookup contracts", () => {
+  const r = project("restaurant", {
+    data: {
+      categories: [
+        {
+          subcategories: [
+            { title: "Meals", items: [{ id: "a", name: "Rice", isVeg: true }] },
+          ],
+        },
+      ],
+    },
+  });
+  assert.equal(r.rows[0].category, "Meals");
+  assert.equal(
+    operation("restaurant", "", "saved", { restaurantId: "r" })[1].page,
+    1,
+  );
+  assert.equal(
+    operation("coupons", "", "saved", { restaurantId: "r" })[0],
+    "fetch_food_coupons",
+  );
+  assert.equal(
+    operation("status", "", "", { orderId: "o" })[0],
+    "get_food_delivery_status",
+  );
+  assert.equal(operation("track")[0], "track_food_order");
+  assert.throws(() => operation("dineout", "cafe", "saved"));
+});

@@ -27,3 +27,50 @@ test("Personal probability and count metrics exclude target date and other hoste
     assert.equal(evaluate([], target, b).prediction, null);
   }
 });
+import { open } from "../backend/database.js";
+import { feedback, models } from "../backend/learning.js";
+import { z } from "zod";
+test("Feedback and reviewed observations train separate registered objectives", () => {
+  const db = open(":memory:");
+  db.exec("INSERT INTO users VALUES(1,'a','','')");
+  for (let i = 1; i <= 15; i++) {
+    const date = "2025-01-" + String(i).padStart(2, "0");
+    feedback(
+      db,
+      1,
+      {
+        hostel: "kn101",
+        meal: "Dinner",
+        date,
+        consent: false,
+        ate: 1,
+        side: 0,
+        swiggy: 0,
+        visit: 0,
+        purchase: i % 2,
+        satisfied: i % 2,
+        quality: 3,
+        spend: "",
+      },
+      { hostel: z.string(), meal: z.string() },
+    );
+    db.prepare("INSERT INTO observations VALUES(?,?,?,?,?,?,?)").run(
+      "kn101",
+      date,
+      "Dinner",
+      "Dal",
+      i,
+      "{}",
+      "test",
+    );
+  }
+  const results = models(db, 1, {
+    hostel: "kn101",
+    date: "2025-01-20",
+    meal: "Dinner",
+    menu: "Dal",
+  });
+  assert.equal(results.purchase.n, 15);
+  assert.equal(results.hostel.n, 15);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM models").get().n, 3);
+});

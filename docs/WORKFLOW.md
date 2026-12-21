@@ -17,3 +17,8 @@ Check the eligible spend and terms. Request a response, then use the merchant si
 
 ## Support us
 Register or sign in, choose a hostel, date and meal, then upload a cropped dish list. Correct the OCR and confirm review. Skip unknown counts. Saving opens Mess+ with the reviewed text and a server-side training report. My menus allows editing, reusing and deleting rows. Changing the slot creates a new row. Sharing is opt-in and does not publish outside the local server. Other accounts can review a copy in their own collection. The older weekly Add week control only affects the illustrative chart.
+
+## From a lecture hall
+Open Campus Map. Locate me is optional. Type KP-7C or choose a directory pin. Review the block before selecting it. Tap a search pin to explore another area independently. The Food tab offers a read-only provider lookup when connected. Use a saved address for cart totals. Switch to Demo for simulated checkout. In GateSync, choose a configured reviewed route when available. Otherwise enter a simulated walk and cutoff manually.
+
+In Support us choose Rate a meal for individual feedback. Use the upload form for OCR, review one detected segment and check the date. Use the account review desk only with a locally provisioned role. See CAMPUS_REGISTRY.md.

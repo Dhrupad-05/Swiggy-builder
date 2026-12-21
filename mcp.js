@@ -346,9 +346,13 @@ function listing(x, category) {
 function categoryRows(c) {
   return [
     ...(c.items ?? c.dishes ?? []).map((x) => listing(x, c.title)),
-    ...(c.categories ?? c.subCategories ?? c.nestedCategories ?? []).flatMap(
-      categoryRows,
-    ),
+    ...(
+      c.categories ??
+      c.subcategories ??
+      c.subCategories ??
+      c.nestedCategories ??
+      []
+    ).flatMap(categoryRows),
   ];
 }
 // Project only fields used by the display. Never forward raw account or payment data.

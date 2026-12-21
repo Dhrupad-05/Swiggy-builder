@@ -168,6 +168,16 @@ try {
         });
       });
       await p.goto("http://localhost:3197");
+      await p.locator("#livePlace").selectOption("test-id");
+      const search = p.waitForRequest(
+        (r) => r.url().endsWith("/api/read") && r.postDataJSON().op === "food",
+      );
+      await click("remote:food");
+      assert.equal((await search).postDataJSON().addressId, "test-id");
+      await p.locator(".listings article").first().waitFor();
+      await click("mode:Demo");
+      await p.locator("#browse").waitFor();
+      assert.equal(await p.locator(".listings").count(), 0);
       await click("connect");
       await click("lookup:menu");
       await check("Mock bowl");

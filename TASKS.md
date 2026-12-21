@@ -32,4 +32,6 @@ Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, det
 - [x] M14 Add scoped directory onboarding and campus review permissions · Node and both responsive suites passed
 - [x] M15 Unify campus selection, connected food search and pickup guidance · Node and both responsive suites passed
 - [x] M16 Bound provider sessions and isolate past-only training features · Node and both responsive suites passed
-- [ ] M17 
+- [x] M17 Clean npm ci, 32 Node checks, guest and account journeys at 1280 and 390 px, updated documentation and release review
+
+The local status route returned 200. Both provider connections redirected to Swiggy with HTTP 302. Authenticated reads and campus validation remain external. The production-only npm audit reported zero known vulnerabilities. Source-listed numbered campus pins are not verified service areas. See docs/LIMITATIONS.md before a demonstration.

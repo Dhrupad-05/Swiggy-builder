@@ -64,7 +64,11 @@ export function nearby(places, p, accuracy = 0) {
               : "Nearby only",
   };
 }
-export const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const normalize = (s) =>
+  s
+    .toLowerCase()
+    .replace(/block/g, "")
+    .replace(/[^a-z0-9]/g, "");
 export function matchesPlace(x, q) {
   return [
     x.name,

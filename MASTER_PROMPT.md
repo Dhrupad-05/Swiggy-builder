@@ -18,3 +18,5 @@ Integrate read-only Swiggy MCP using the documented localhost sign-in. Keep logi
 Finish with a clean install check, regression suite, private push and remote content verification. Report commit, run commands, test results, demo versus live boundaries and concrete unresolved blockers. No routine permission requests.
 
 For the full-stack version preserve Support us, private SQLite accounts and reviewed-menu training. Read docs/AUDIT.md and docs/BACKEND.md. Verify database ownership and the signed-in journey with npm run test:student. Keep real Swiggy access optional and read-only.
+
+Continue from TASKS.md through provider discovery, registry, position confirmation, map, H3, GateSync, learning, administration, UX, security and release verification. Preserve aliases and private records. Profile changes on a disposable database, distinguish generated test inputs from research, and report every external dependency. Follow docs/DEPLOYMENT.md and docs/TESTING.md.

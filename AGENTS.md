@@ -6,3 +6,5 @@ Work in dependency order M0 through M5. First reproduce the relevant scenario, t
 Use the private Dhrupad-05/Swiggy-builder repository. Check visibility and new remote changes before pushing, preserve existing history and avoid force pushes. Never publish competition content, persist live responses, check in credentials, place real orders or invent research. User sign-in stays in the browser. Keep sample prices, mock acknowledgements, nutrition and simulated logistics clearly identified.
 
 For full-stack changes also run npm run test:student. Keep API operations in backend/, credentials and SQLite files out of Git, and uploaded images ephemeral. Preserve the guest demo. Never treat sample counts as training observations.
+
+For M7–M17 preserve the read-only allowlist, user-scoped ephemeral lookups, offline mode, private pilot and source dates. Review LIMITATIONS.md before interpreting data. Run the three suites after changes and verify migration on disposable copies. No fabricated geography or inferred permission from proximity.

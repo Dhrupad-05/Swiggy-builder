@@ -2,7 +2,7 @@
 Use Node 24, browser ES modules and the locked MCP SDK. Keep the local web server loopback-only. Serve a fixed directory with a basename allowlist. No public hosting. The competition permits simulated transactions. A single local user can play the resident, campus desk and merchant roles.
 
 ## Components
-- public/index.html and style.css define the responsive app. public/app.js renders views and handles actions through data-do and data-key. Only guest mode persists in localStorage under campus. Signed-in data uses [the campus backend](BACKEND.md). Keep live account responses in the current dialog only.
+- public/index.html and style.css define the responsive app. public/app.js renders views and handles actions through data-do and data-key. Only guest mode persists in localStorage under campus. Signed-in data uses [the campus backend](BACKEND.md). Keep provider projections only in transient browser memory.
 - public/model.js owns food fixtures and deterministic functions. Cart keys are numeric dish IDs pointing to positive quantities up to 20. One kitchen per cart. The interface displays six recent orders. Signed-in meals, observations, reviews, carts, budget locks, orders and visit outcomes use SQLite. Transient filters, votes and simulated desk settings remain local.
 - server.js serves static files and passes /api requests to mcp.js. OAuth tokens, state and PKCE material reside in memory. See MCP.md for security limits.
 - tests/core.test.js and tests/mcp.test.js exercise domain and adapter boundaries. tests/ui.js launches an isolated server and browser.
@@ -20,3 +20,6 @@ Bulk pricing uses partner-specific vegetarian and non-vegetarian unit prices, a 
 
 ## Production gaps
 Replace fixtures with authorised data, integer paise and authoritative quotes. Extend the current transactional SQLite simulation with production concurrency controls, shared inventory and authenticated operational roles. Use expiring single-use pickup tokens. Add merchant and university approvals, exception handling, cancellation and accessibility testing before a pilot. Keep sample and live orders separate.
+
+## Location release
+See ARCHITECTURE.md, SYSTEM_DESIGN.md, DATABASE_SCHEMA.md and API.md for the current system. The registry is authoritative for destination IDs. See GEOSPATIAL.md, H3_INDEXING.md and MAPS.md for geometry and privacy rules. Only a configured account pickup reserves a shared server slot. Generic desk capacity remains a simulation. The legacy demo meal uses its original base series. See ML_SPEC.md and MODEL_EVALUATION.md for additional targets.

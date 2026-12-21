@@ -23,3 +23,6 @@ English OCR can misread glare, handwriting and tables. A contributed menu is unv
 
 ## Verification boundary
 The production npm audit returned zero known vulnerabilities at audit time. This is a registry result, not a penetration test. Testing uses isolated temporary accounts and scripted data. No live credentials were handled. No orders or messages were sent.
+
+## Follow-up audit of 51abbac
+The fixed coordinates, three-hostel validation, static-only homepage and lossy MCP adapter were confirmed. The location release adds transient provider discovery, stable IDs, optional tiles, indexed points, scoped review and configured reservations. Earlier prototype limitations above describe the prior baseline. Current limits are tracked in LIMITATIONS.md.

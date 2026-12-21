@@ -120,7 +120,11 @@ export const directory = (db) =>
       policy: JSON.parse(policy),
     }));
 export function resolve(db, value) {
-  const norm = (x) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const norm = (x) =>
+    x
+      .toLowerCase()
+      .replace(/block/g, "")
+      .replace(/[^a-z0-9]/g, "");
   const rows = directory(db).filter((r) => r.kind === "hostel");
   const match = rows.filter((r) =>
     [r.name, ...r.aliases].some((v) => norm(v) === norm(value)),
@@ -158,6 +162,26 @@ export function migrate(db) {
         r.meal,
       );
     db.exec("DROP TABLE old_shared; PRAGMA user_version=4; COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+import academic from "../data/academic.json" with { type: "json" };
+import cafeterias from "../data/cafeterias.json" with { type: "json" };
+export function sites(db) {
+  if (db.prepare("PRAGMA user_version").get().user_version >= 9) return;
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const p of academic.places) {
+      const campus =
+        p.kind === "campus"
+          ? { id: "site-" + p.id, name: p.name }
+          : academic.campus;
+      ingest(db, { ...academic, campus, places: [p] });
+    }
+    ingest(db, cafeterias);
+    db.exec("PRAGMA user_version=9; COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;

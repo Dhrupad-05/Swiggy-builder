@@ -7,7 +7,7 @@ import kiit from "../data/kiit.json" with { type: "json" };
 test("Source pins, aliases, duplicates and legacy", () => {
   const db = open(":memory:");
   ingest(db, kiit);
-  const rows = directory(db).filter((x) => !x.legacy);
+  const rows = directory(db).filter((x) => x.kind === "hostel" && !x.legacy);
   assert.equal(rows.length, 54);
   assert.equal(new Set(rows.map((x) => String(x.point))).size, 49);
   for (const row of rows) assert.equal(resolve(db, row.aliases[0]), row.id);
@@ -40,7 +40,7 @@ test("Grid hierarchy, index and privacy threshold", () => {
   assert(cellToChildren(x.parent, 9).includes(x.cell));
   assert.notEqual(x.parent, cellInfo(point, 8).cell);
   assert(x.neighbors.includes(x.cell));
-  assert.equal(db.prepare("SELECT count(*) n FROM h3_cells").get().n, 270);
+  assert.equal(db.prepare("SELECT count(*) n FROM h3_cells").get().n, 530);
   for (let i = 1; i <= 5; i++) {
     db.prepare("INSERT INTO users VALUES(?,?,?,?)").run(i, String(i), "", "");
     db.prepare("INSERT INTO signals VALUES(?,?,?,?,?,1)").run(
@@ -119,4 +119,30 @@ test("Student requests remain pending, contributors cannot approve, admins scope
   db.exec("UPDATE roles SET role='platform'");
   manage(db, 1, job);
   assert.equal(resolve(db, "A"), "other1");
+});
+import { DatabaseSync } from "node:sqlite";
+import { migrate } from "../backend/registry.js";
+test("Upgrade v3 preserves legacy ambiguity, ownership and sharing", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(
+    "PRAGMA foreign_keys=ON;CREATE TABLE users(id INTEGER PRIMARY KEY);INSERT INTO users VALUES(1);CREATE TABLE menus(user,hostel,date,meal,menu,count);CREATE TABLE shared(user,hostel,date,meal);PRAGMA user_version=3",
+  );
+  for (const h of ["KP 7", "KP 5", "QC 4"])
+    db.prepare("INSERT INTO menus VALUES(?,?,?,?,?,?)").run(
+      1,
+      h,
+      "2025-01-01",
+      "Lunch",
+      "Rice",
+      0,
+    );
+  db.exec("INSERT INTO shared SELECT user,hostel,date,meal FROM menus");
+  migrate(db);
+  migrate(db);
+  assert.equal(db.prepare("SELECT count(*) n FROM shared").get().n, 3);
+  assert.equal(
+    db.prepare("SELECT count FROM menus WHERE hostel='legacy7'").get().count,
+    0,
+  );
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

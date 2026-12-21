@@ -1,0 +1,5 @@
+# Validation
+
+Sort prior records by date within a place. Hold out the last approximate fifth without splitting a date. Construct historical averages from the training side only, including for holdouts. Estimate probabilities with precision, recall, F1, pairwise AUC, Brier score, prevalence baseline and average calibration gap. Undefined denominators produce null. Report count MAE against the training mean, RMSE, WAPE and underprediction rate. Then refit on eligible earlier history. Display limited evidence explicitly.
+
+No campus accuracy has been measured. Tests cover target-date exclusion, cross-place exclusion, fitting, metrics and registry writes using temporary fixtures. They cannot establish predictive performance. Before deployment collect comparable weeks, validate by date and campus, compare seasonal and previous-meal baselines, estimate uncertainty on multiple rolling windows, and monitor subgroup error. Consider Poisson, forest or boosted alternatives only if label volume and out-of-time comparisons justify them.

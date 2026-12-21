@@ -1,0 +1,9 @@
+# Learning pipeline
+
+Keep the illustrative weekday series and the account benchmark in BACKEND.md separate. English OCR runs locally. The weekly parser recognises day headings, labelled meals and delimited or space-separated columns. Choose a suggested segment, check the actual date, correct dishes and explicitly review before saving. Repeated menu slots replace the current row. Edited text enters private version history. A reviewer can resolve competing shared copies by approving a version.
+
+Students may submit one satisfaction and purchase response per account/date/meal. Private models learn satisfaction and outside purchase separately. Optional aggregation is independent. No feedback row is an aggregate order count. A campus administrator can enter reviewed daily totals for a hostel, pickup point or restaurant with a source. Do not use student guesses or simulated checkouts.
+
+For personal outcomes use regularized logistic SGD. For totals fit a log-count linear model with ridge shrinkage. Both use one place per history, temporal, menu and location indicators and past-only meal averages. Optional event, calendar and weather annotations must have been known in advance. No weather or calendar subscription is needed. A single-location fit cannot measure transfer across universities. No automatic production deployment.
+
+At least ten earlier examples across six dates, six training examples and both training classes for classification are required. The separate personal count benchmark has a six-row threshold. Training runs when opening a reviewed menu. The registry records parameters, objective, place, sample size, time and metrics. The app uses the selected pickup when available and otherwise the first matching site of each type for this campus. Do not interpret those as all-campus forecasts.

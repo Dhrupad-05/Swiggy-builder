@@ -19,3 +19,6 @@ Food and dining only. The prototype does not confer university access, guarantee
 
 ## Contribution and account requirements
 Keep guest demo access. Let signed-in students submit one meal photo, review extracted English text, edit it and save without a count. Store the reviewed text only. Make sharing explicit. Another signed-in student on the same server may review a copy without receiving contributor metadata or labels. Keep count observations account-specific. Show the cold-start state until enough dated examples exist. Compare prediction error with a historical benchmark and label the source of each estimate.
+
+## Location release
+A student in a lecture can look up nearby places without changing hostel delivery. The experience must flag ambiguous blocks, distinguish a saved search address from a delivery destination, show live listings in Food or Dineout, and keep demonstration checkout separate. Measure corrected block selections, discovery success by source, skipped meals, paid sides and missed pickup windows. Support Us collects voluntary feedback without requiring order counts. Campus operators review missing places and approved paths separately.
