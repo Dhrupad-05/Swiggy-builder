@@ -69,6 +69,21 @@ let info = () => "",
   promo = () => btn("Browse dishes ↓", "browse", "white"),
   tool = () => "",
   locationText = () => "Choose a location";
+const paths = {
+  sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
+  moon: "M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z",
+  meal: "M2 3v5q0 3 4 3V3m-2 8v10M22 3q-4 2-3 10h3V3v18M17 12a5 6 0 1 1-10 0 5 6 0 1 1 10 0",
+  wallet: "M19 8V4L5 6Q2 6 2 9v9q0 2 2 2h17V8H4m17 4h-5a2 2 0 0 0 0 4h5",
+  gate: "M3 21V7l9-4 9 4v14M7 21V9h10v12M3 13h4m10 0h4M12 9v12",
+  scan: "M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M3 12h18M8 8h8M8 16h8",
+};
+const icon = (name) =>
+  `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+function themeControl() {
+  const light = document.documentElement.dataset.theme === "light";
+  const label = `Switch to ${light ? "dark" : "light"} theme`;
+  return `<button class="theme" data-do="theme" aria-label="${label}" title="${label}">${icon(light ? "moon" : "sun")}</button>`;
+}
 function cards(list) {
   return (
     '<div class="grid">' +
@@ -76,7 +91,15 @@ function cards(list) {
       .filter((d) => allow(d) && (!veg || d.veg))
       .map(
         (d) =>
-          `<article><div class="photo"><button class="inspect" data-do="inspect:${d.id}" aria-label="Details for ${d.name}"><img src="${d.img}.jpg" alt=""></button><small>${d.eta} min</small>${step(d.id)}</div><h3><i class="${d.veg ? "green" : ""}"></i>${d.name}</h3><div class="row"><span>${d.shop}</span><b>₹${d.price}</b></div>${info(d)}</article>`,
+          `<article class="dish">
+            <div class="photo"><button class="inspect" data-do="inspect:${d.id}" aria-label="Details for ${d.name}"><img src="${d.img}.jpg" alt=""></button></div>
+            <div class="description">
+              <h3><i class="${d.veg ? "green" : ""}" aria-label="${d.veg ? "Vegetarian" : "Non-vegetarian"}"></i>${d.name}</h3>
+              <small>${d.shop} · ${d.eta} min</small>
+              <div class="purchase"><b>₹${d.price}</b>${step(d.id)}</div>
+              ${info(d)}
+            </div>
+          </article>`,
       )
       .join("") +
     "</div>" +
@@ -126,7 +149,7 @@ buttons.inspect = (i) =>
   });
 views[0] =
   () => `<section class="hero"><small>${esc(building(s.hostel)?.campusName || "Campus")} &nbsp; / &nbsp; FOOD DEMO</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
-<section class="quick">${btn("<small>MESS+</small><b>" + state.day + " · " + state.meal + " ↗</b>", "page:1")}${btn("<small>BUDGETLOCK</small><b>" + (state.lock ? "₹" + state.limit + " limit" : "Set a budget") + " ↗</b>", "page:3")}${btn("<small>GATESYNC</small><b>Collect by " + state.curfew + " ↗</b>", "page:2")}${btn("<small>SUPPORT US</small><b>Scan menu ↗</b>", "page:6")}</section>
+<section class="quick">${btn(icon("meal") + "<small>MESS+</small><b>" + state.day + " · " + state.meal + " ↗</b>", "page:1")}${btn(icon("wallet") + "<small>BUDGETLOCK</small><b>" + (state.lock ? "₹" + state.limit + " limit" : "Set a budget") + " ↗</b>", "page:3")}${btn(icon("gate") + "<small>GATESYNC</small><b>Collect by " + state.curfew + " ↗</b>", "page:2")}${btn(icon("scan") + "<small>SUPPORT US</small><b>Scan menu ↗</b>", "page:6")}</section>
 <div class="row wrap" id="browse"><h2>What’s cooking nearby?</h2><input type="search" aria-label="Find food" placeholder="Search dishes or restaurants" value="${esc(q)}"></div>
 <div class="bar">${field("Sort", "sortFood", ["Featured", "Fastest", "Lowest total"])}${btn("All kitchens", "filter", !filter ? "on" : "")}${btn("Veg only", "veg", veg ? "on" : "")}${[...new Set(M.menu.map((d) => d.shop))].map((s) => btn(s, "filter:" + s, filter === s ? "on" : "")).join("")}</div><div id="results">${cards(matches())}</div>`;
 function cart() {
@@ -185,7 +208,7 @@ function draw() {
   const left = $("nav")?.scrollLeft || 0;
   if (!user) localStorage.campus = JSON.stringify(state);
   $("header").innerHTML =
-    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Demo cart · " + sum(), "cart", "primary")}</div><nav>${[0, 1, 7, 2, 3, 4, 5, 8, 6].map((i) => btn(tabs[i], "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
+    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${themeControl()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Demo cart · " + sum(), "cart", "primary")}</div><nav>${[0, 1, 7, 2, 3, 4, 5, 8, 6].map((i) => btn(tabs[i], "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
   $("main").innerHTML =
     (page === 0 || page === 5 ? destinationBanner() : "") +
     views[page]() +
@@ -319,6 +342,15 @@ document.onclick = async (e) => {
   let a = e.target.closest("[data-do]")?.dataset.do;
   if (!a) return;
   let [k, v] = a.split(":");
+  if (k === "theme") {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    localStorage.setItem("campusTheme", root.dataset.theme);
+    const control = e.target.closest("button");
+    control.outerHTML = themeControl();
+    $(".theme").focus({ preventScroll: true });
+    return;
+  }
   if (k === "logout") {
     buttons.logout().catch((err) => notice(err.message));
     return;
@@ -2401,11 +2433,12 @@ function providerView(dine) {
         '">Connect ' +
         (dine ? "Dineout" : "Food") +
         "</a>") +
-    "</div>" +
-    (connected && mode !== "Demo" ? discovery() : "") +
     (connected && mode === "Live"
       ? ""
-      : "<small>Simulated catalogue &amp; checkout</small>" + offline[+dine]())
+      : "<small>Simulated catalogue &amp; checkout</small>") +
+    "</div>" +
+    (connected && mode !== "Demo" ? discovery() : "") +
+    (connected && mode === "Live" ? "" : offline[+dine]())
   );
 }
 tabs.push("Group Orders");
