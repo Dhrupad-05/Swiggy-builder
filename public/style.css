@@ -955,3 +955,69 @@ dialog pre {
 dialog textarea {
   width: 100%;
 }
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid #ebe9e6;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.strip small {
+  color: #726b63;
+  font-weight: 550;
+}
+.strip button {
+  color: #b33804;
+  flex-shrink: 0;
+  background: #fff3e9;
+  border: 0;
+}
+.dataMode {
+  margin: 12px 0;
+}
+.dataMode a {
+  color: #b33804;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#placeList b {
+  font-size: 16px;
+}
+#placeList .row:hover {
+  background: #fff7ef;
+}
+.fields > * {
+  min-width: 0;
+}
+#feedback .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+#feedback select,
+#segments {
+  width: 100%;
+  max-width: 100%;
+}
+#feedback output,
+#operations output {
+  display: block;
+  font-weight: 600;
+  padding: 8px 0;
+}
+@media (max-width: 500px) {
+  .strip button {
+    max-width: 44%;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .top > .primary {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .strip small {
+    font-size: 11px;
+  }
+}

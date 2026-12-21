@@ -185,8 +185,11 @@ function draw() {
   const left = $("nav")?.scrollLeft || 0;
   if (!user) localStorage.campus = JSON.stringify(state);
   $("header").innerHTML =
-    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Cart · " + sum(), "cart", "primary")}</div><nav>${tabs.map((t, i) => btn(t, "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
-  $("main").innerHTML = views[page]();
+    `<div class="top"><strong><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#f35910"/><path d="M6 15H26Q23 26 16 26T6 15" fill="white"/><path d="M12 6q-3 3 0 6m5-6q-3 3 0 6m5-6q-3 3 0 6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Swiggy <em>Campus</em></strong>${btn(locationText(), "location", "loc")}<div class="spacer"></div>${tool()}${btn(user ? esc(user) : "Sign in", "account", "account")}${btn("Demo cart · " + sum(), "cart", "primary")}</div><nav>${[0, 1, 7, 2, 3, 4, 5, 6].map((i) => btn(tabs[i], "page:" + i, page === i ? "active" : "")).join("")}</nav>`;
+  $("main").innerHTML =
+    (page === 0 || page === 5 ? destinationBanner() : "") +
+    views[page]() +
+    ([1, 3, 4, 5].includes(page) ? logistics() : "");
   mount(
     $("#mapSlot"),
     [
@@ -888,7 +891,7 @@ block = (b) =>
   ]
     .filter(Boolean)
     .join(" ");
-tabs.push("Catering");
+tabs.push("Campus Catering");
 init({
   v: 150,
   n: 100,
@@ -1798,8 +1801,15 @@ document.addEventListener("submit", async (e) => {
 const budgetTool = tool;
 tool = () => budgetTool() + btn("Swiggy MCP", "connect", "connect");
 let liveQuery = sessionStorage.dish || "paneer";
+sessionStorage.removeItem("dish");
 buttons.liveDish = (i) => {
   liveQuery = M.menu[i].name;
+  if (channel === "food") {
+    mode = "Live";
+    buttons.page(0);
+    draw();
+    return buttons.remote("menu").then(draw);
+  }
   sessionStorage.dish = liveQuery;
   return buttons.connect();
 };
@@ -2049,6 +2059,8 @@ let searchTimer;
 document.addEventListener("input", (e) => {
   if (e.target.id === "where") {
     placeQuery = e.target.value;
+    for (const b of document.querySelectorAll("#placeList button"))
+      b.disabled = true;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       if ($("#placeList")) $("#placeList").innerHTML = results();
@@ -2145,6 +2157,7 @@ function discovery() {
             "</h3><p>" +
             esc(x.detail || "") +
             "</p>" +
+            arrivalHint(x) +
             (request.op === "food" && x.id && x.price === undefined
               ? btn("Menu", "restaurant:" + i) +
                 (address ? btn("Coupons", "coupons:" + i) : "")
@@ -2181,6 +2194,20 @@ function discovery() {
 buttons.moreRows = () => (pageSize += 12);
 buttons.remote = async (op, extra = {}) => {
   liveQuery = $("#findLive")?.value || liveQuery;
+  if (
+    ["food", "menu", "restaurant", "dineout"].includes(op) &&
+    !address &&
+    coordinates().latitude == null
+  ) {
+    status = "Choose a hostel block, saved address or pin before searching.";
+    payload = {};
+    return;
+  }
+  if (["cart", "coupons"].includes(op) && !address) {
+    status = "Select a saved address for this lookup.";
+    payload = {};
+    return;
+  }
   const body =
     op === "next"
       ? {
@@ -2242,6 +2269,7 @@ for (const op of ["restaurant", "coupons", "eta"])
 document.addEventListener("change", (e) => {
   if (e.target.id === "livePlace") {
     active?.abort();
+    liveQuery = $("#findLive")?.value || liveQuery;
     address = e.target.value;
     payload = {};
     status = "Location changed. Search again.";
@@ -2251,11 +2279,55 @@ document.addEventListener("change", (e) => {
 buttons.mode = (v) => {
   clearLive();
   mode = v;
+  if (v !== "Demo" && channel === "food" && !coordinates().latitude)
+    return buttons.remote("addresses");
 };
+function destinationBanner() {
+  const b = building(s.hostel);
+  return (
+    '<section class="strip"><div><small>' +
+    esc(b?.universityName || "Campus") +
+    " &nbsp; / &nbsp; " +
+    esc(b?.city || "Choose a city") +
+    "</small><br><b>" +
+    placeName(s.hostel) +
+    (b?.legacy ? " · confirm block" : "") +
+    "</b></div>" +
+    btn("Change location ↗", "page:7") +
+    "</section>"
+  );
+}
+function logistics() {
+  const pick = routes(planEta())[0];
+  return (
+    '<div class="strip"><div><b>' +
+    esc(pick?.name || "Campus collection") +
+    "</b><br><small>" +
+    (pick
+      ? esc(pick.reason || pick.walk + " min walk · leave " + pick.leave)
+      : "Pickup estimates use the demo clock") +
+    "</small></div>" +
+    btn("Plan pickup", "page:2") +
+    "</div>"
+  );
+}
+function arrivalHint(x) {
+  if (!Number.isFinite(x.eta)) return "";
+  const gate = routes(x.eta)[0];
+  return (
+    "<small>Pickup scenario · " +
+    esc(
+      gate?.reason ||
+        (gate ? gate.name + " · leave " + gate.leave : "No approved route"),
+    ) +
+    "</small>"
+  );
+}
+
 function providerView(dine) {
   const connected = channel === (dine ? "dineout" : "food");
   return (
-    '<div class="bar">' +
+    '<div class="bar dataMode">' +
     btn("Demo", "mode:Demo", mode === "Demo" ? "on" : "") +
     (connected
       ? ["Live", "Hybrid"]
@@ -2285,4 +2357,12 @@ if (channel) {
 if (location.search === "?failed") buttons.connect();
 draw();
 if (channel)
-  await buttons.remote(channel === "food" ? "addresses" : "dineout").then(draw);
+  await buttons
+    .remote(
+      channel === "food"
+        ? coordinates().latitude != null
+          ? "food"
+          : "addresses"
+        : "dineout",
+    )
+    .then(draw);

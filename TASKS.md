@@ -30,6 +30,6 @@ Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, det
 - [x] M12 Rank campus pickup routes and enforce shared slot capacity · Node and both responsive suites passed
 - [x] M13 Separate personal feedback and reviewed counts with temporal validation · Node and both responsive suites passed
 - [x] M14 Add scoped directory onboarding and campus review permissions · Node and both responsive suites passed
-- [ ] M15 
+- [x] M15 Unify campus selection, connected food search and pickup guidance · Node and both responsive suites passed
 - [ ] M16 
 - [ ] M17 
