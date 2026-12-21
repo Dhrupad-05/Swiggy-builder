@@ -24,7 +24,7 @@ Clean npm ci, 20 Node checks, guest and signed-in Chromium journeys at 1280 and 
 Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, detached MCP results, private-only demand labels and per-account demo capacity. Run Node, guest and account browser suites for each snapshot using temporary databases.
 - [x] M7 Bring schema-checked Swiggy discovery into Food and Dineout · Node and both responsive suites passed
 - [x] M8 Migrate menus to stable campus IDs and import KIIT directory · Node and both responsive suites passed
-- [ ] M9 
+- [x] M9 Confirm nearby campuses and preserve independent delivery destinations · Node and both responsive suites passed
 - [ ] M10 
 - [ ] M11 
 - [ ] M12 

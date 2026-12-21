@@ -123,7 +123,7 @@ buttons.inspect = (i) =>
     );
   });
 views[0] =
-  () => `<section class="hero"><small>\${esc(building(s.hostel)?.campusName||'Campus')} &nbsp; / &nbsp; FOOD DEMO</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
+  () => `<section class="hero"><small>${esc(building(s.hostel)?.campusName || "Campus")} &nbsp; / &nbsp; FOOD DEMO</small><h1>Good food.<br>Between classes.</h1>${promo()}</section>
 <section class="quick">${btn("<small>MESS+</small><b>" + state.day + " · " + state.meal + " ↗</b>", "page:1")}${btn("<small>BUDGETLOCK</small><b>" + (state.lock ? "₹" + state.limit + " limit" : "Set a budget") + " ↗</b>", "page:3")}${btn("<small>GATESYNC</small><b>Collect by " + state.curfew + " ↗</b>", "page:2")}${btn("<small>SUPPORT US</small><b>Scan menu ↗</b>", "page:6")}</section>
 <div class="row wrap" id="browse"><h2>What’s cooking nearby?</h2><input type="search" aria-label="Find food" placeholder="Search dishes or restaurants" value="${esc(q)}"></div>
 <div class="bar">${field("Sort", "sortFood", ["Featured", "Fastest", "Lowest total"])}${btn("All kitchens", "filter", !filter ? "on" : "")}${btn("Veg only", "veg", veg ? "on" : "")}${[...new Set(M.menu.map((d) => d.shop))].map((s) => btn(s, "filter:" + s, filter === s ? "on" : "")).join("")}</div><div id="results">${cards(matches())}</div>`;
@@ -635,6 +635,7 @@ locationText = () =>
 buttons.location = () => buttons.page(2);
 hooks.push((k) => {
   if (k === "hostel") {
+    pin = null;
     s.permit = false;
     s.walk = building(s.hostel)?.legacy ? 6 : 9;
     clearLive();
@@ -1494,12 +1495,154 @@ buttons.lookup = async (op) => {
     pending.forEach((b) => (b.disabled = false));
   }
 };
+import { nearby, matchesPlace, valid, meters } from "./geo.js";
+let fix = null,
+  pin = null,
+  geoMessage = "",
+  placeQuery = "",
+  locationSequence = 0;
+tabs.push("Campus Map");
+buttons.location = () => buttons.page(7);
+function updateFix(p, accuracy, label, stamp = Date.now()) {
+  if (!valid(p)) throw Error("Check latitude and longitude.");
+  fix = { point: p, accuracy, label, stamp, ...nearby(places, p, accuracy) };
+  geoMessage =
+    label +
+    " · " +
+    new Date(stamp).toLocaleTimeString() +
+    " · " +
+    (accuracy ? "±" + Math.round(accuracy) + " m · " : "") +
+    fix.confidence +
+    " · " +
+    (fix.zones.map((x) => x.name).join(", ") ||
+      "No verified campus boundary here") +
+    ". Confirm your destination.";
+  placeQuery = "";
+  draw();
+}
+buttons.gps = () => {
+  const seq = ++locationSequence;
+  const denied = () => {
+    if (seq === locationSequence) {
+      geoMessage =
+        "Location unavailable. Search by campus or enter coordinates.";
+      draw();
+    }
+  };
+  if (!navigator.geolocation) return denied();
+  geoMessage = "Checking location…";
+  navigator.geolocation.getCurrentPosition(
+    ({ coords: c, timestamp }) => {
+      if (seq === locationSequence)
+        updateFix([c.latitude, c.longitude], c.accuracy, "Device", timestamp);
+    },
+    denied,
+    { timeout: 10000, maximumAge: 0, enableHighAccuracy: true },
+  );
+};
+buttons.inspectPin = () => {
+  const inputs = [$("#lat"), $("#lng")];
+  if (inputs.some((x) => !x.value.trim()))
+    throw Error("Enter both coordinates.");
+  locationSequence++;
+  updateFix(
+    inputs.map((x) => Number(x.value)),
+    0,
+    "Map pin",
+  );
+};
+buttons.usePin = () => {
+  clearLive();
+  pin = fix.point;
+  buttons.page(0);
+};
+buttons.destination = (id) => {
+  if (!building(id)) return;
+  pin = null;
+  s.hostel = id;
+  hooks.forEach((h) => h("hostel"));
+  buttons.page(0);
+};
+function results() {
+  const rows = placeQuery
+    ? places.filter((x) => matchesPlace(x, placeQuery))
+    : fix
+      ? fix.points
+      : places.filter((x) => !x.legacy);
+  return rows.length
+    ? rows
+        .map(
+          (x) =>
+            '<div class="row"><span><b>' +
+            esc(x.name) +
+            "</b><br><small>" +
+            esc(
+              x.campusName +
+                " · " +
+                x.kind +
+                " · " +
+                (x.legacy ? "confirm block" : x.precision),
+            ) +
+            (fix && x.point
+              ? " · " + meters(x.point, fix.point) + " m straight-line"
+              : "") +
+            "</small></span>" +
+            (x.kind === "hostel" && !x.legacy
+              ? btn("Choose", "destination:" + x.id)
+              : "") +
+            "</div>",
+        )
+        .join("")
+    : "<p>No match nearby. Search the full directory by name.</p>";
+}
+views[7] = () =>
+  "<h2>Campus Map</h2><p>Delivery to " +
+  placeName(s.hostel) +
+  " · Your current position won’t change this.</p>" +
+  btn("Locate me", "gps", "primary") +
+  " " +
+  btn("Saved Swiggy addresses", "savedPlace") +
+  '<p role="status">' +
+  esc(geoMessage) +
+  "</p>" +
+  (fix ? btn("Search Swiggy near pin", "usePin") : "") +
+  '<div id="mapSlot"></div><div class="fields"><label>Latitude<input id="lat" type="number" step="any" value="' +
+  (fix?.point[0] ?? "") +
+  '"></label><label>Longitude<input id="lng" type="number" step="any" value="' +
+  (fix?.point[1] ?? "") +
+  '"></label>' +
+  btn("Check pin", "inspectPin") +
+  '</div><label>Find university, hostel or block<input id="where" placeholder="Try KP-7C or QC 5" value="' +
+  esc(placeQuery) +
+  '"></label><section id="placeList">' +
+  results() +
+  "</section>";
+buttons.savedPlace = () => {
+  if (channel !== "food") return buttons.connect();
+  buttons.page(0);
+  mode = "Live";
+  return buttons.remote("addresses");
+};
+let searchTimer;
+document.addEventListener("input", (e) => {
+  if (e.target.id === "where") {
+    placeQuery = e.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if ($("#placeList")) $("#placeList").innerHTML = results();
+    }, 170);
+  }
+});
 let coordinates = () => {
-    const p = building(s.hostel)?.point;
+    const p = pin || building(s.hostel)?.point;
     return p ? { latitude: p[0], longitude: p[1] } : {};
   },
   source = () =>
-    building(s.hostel)?.point ? building(s.hostel).name : "Choose a location",
+    pin
+      ? "Selected pin"
+      : building(s.hostel)?.point
+        ? building(s.hostel).name
+        : "Choose a location",
   channel = null,
   mode = "Demo",
   address = "",

@@ -13,3 +13,21 @@ test("Source pins, aliases, duplicates and legacy", () => {
   assert.equal(resolve(db, "KP-7"), "legacy7");
   assert.equal(resolve(db, "QC 13"), null);
 });
+import { nearby, valid } from "../public/geo.js";
+test("Overlaps, poor accuracy and remote positions require correction", () => {
+  const campus = {
+    kind: "campus",
+    campus: "a",
+    boundary: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [0, 0],
+    ],
+  };
+  assert.equal(nearby([campus, campus], [0.3, 0.4]).confidence, "Ambiguous");
+  assert.equal(nearby([], [0, 0], 90).confidence, "Low accuracy");
+  assert(!valid([null, 0]));
+  assert.equal(nearby(kiit.places, [0, 0]).points.length, 0);
+});
