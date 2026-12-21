@@ -48,6 +48,22 @@ try {
       );
       if (process.env.SNAP)
         await p.screenshot({ path: "/tmp/campus" + width + ".png" });
+      const palette = () =>
+        p.evaluate(
+          () => getComputedStyle(document.documentElement).colorScheme,
+        );
+      assert.equal(await palette(), "dark");
+      await p.locator("input[type=search]").fill("pizza");
+      await p.getByRole("button", { name: "Switch to light theme" }).click();
+      assert.equal(await palette(), "light");
+      assert.equal(await p.locator("input[type=search]").inputValue(), "pizza");
+      await p.reload();
+      await p.getByRole("button", { name: "Switch to dark theme" }).waitFor();
+      assert.equal(await palette(), "light");
+      if (width === 1280) await click("theme");
+      await click("page:8");
+      await check("Hostel Group Orders");
+      await click("page:0");
       await p.locator("input[type=search]").fill("pizza");
       await click("inspect:4");
       await check("One portion");
