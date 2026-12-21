@@ -281,3 +281,49 @@ export function canRespond(s, next) {
     ? ["Confirmed", "Unavailable"].includes(next)
     : s.ack === "Confirmed" && next === "Recorded";
 }
+export function groupBill(members = [], offer = false, pool = true) {
+  const combined = {};
+  for (const m of members) {
+    for (const [k, qty] of Object.entries(m.items || {})) {
+      if (qty > 0 && menu[k]) combined[k] = (combined[k] || 0) + qty;
+    }
+  }
+  const combinedBill = bill(combined, offer, pool);
+  if (!combinedBill.total) {
+    return { combined, bill: combinedBill, shares: [], savedVsSolo: 0, shop: "" };
+  }
+  const active = members
+    .map((m, idx) => {
+      const mBill = bill(m.items || {}, false, false);
+      return {
+        idx,
+        name: m.name || "Friend",
+        room: m.room || "",
+        paid: !!m.paid,
+        items: m.items || {},
+        food: mBill.food || 0,
+        soloTotal: mBill.total || 0,
+      };
+    })
+    .filter((m) => m.food > 0);
+  const overhead = combinedBill.total - combinedBill.food;
+  const baseFee = Math.floor(overhead / active.length);
+  let remainder = overhead - baseFee * active.length;
+  const shares = active.map((m) => {
+    const extra = remainder > 0 ? 1 : remainder < 0 ? -1 : 0;
+    if (remainder > 0) remainder--;
+    else if (remainder < 0) remainder++;
+    const feeShare = baseFee + extra;
+    const pay = m.food + feeShare;
+    return { ...m, feeShare, pay, saved: Math.max(0, m.soloTotal - pay) };
+  });
+  const soloSum = shares.reduce((a, s) => a + s.soloTotal, 0);
+  const firstId = Object.keys(combined)[0];
+  return {
+    combined,
+    bill: combinedBill,
+    shares,
+    savedVsSolo: Math.max(0, soloSum - combinedBill.total),
+    shop: firstId !== undefined ? menu[firstId].shop : "",
+  };
+}
