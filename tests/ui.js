@@ -17,6 +17,13 @@ try {
   try {
     for (let width of [1280, 390]) {
       const p = await browser.newPage({ viewport: { width, height: 900 } });
+      // Keep repeated automation off the community tile server.
+      await p.route("https://tile.openstreetmap.org/**", (r) =>
+        r.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"></svg>',
+        }),
+      );
       p.setDefaultTimeout(30000);
       const errors = [];
       p.on("pageerror", (e) => errors.push(e.message));
@@ -62,6 +69,18 @@ try {
       await click("close");
       await click("page:1");
       await check("135 external");
+      await p.locator("#mealMap .leaflet-tile-loaded").first().waitFor();
+      assert(await p.locator("#streets").isChecked());
+      await p.locator("#streets").uncheck();
+      assert.equal(
+        await p.locator("#mealMap .leaflet-tile-pane img").count(),
+        0,
+      );
+      await click("expandMap");
+      assert(!(await p.locator("#streets").isChecked()));
+      await p.locator("#streets").check();
+      await p.locator("#atlas .leaflet-tile-loaded").first().waitFor();
+      await click("page:1");
       await p.locator("summary").click();
       await click("record");
       await check("123 external");

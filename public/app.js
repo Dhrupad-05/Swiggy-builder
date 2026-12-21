@@ -191,7 +191,7 @@ function draw() {
     views[page]() +
     ([1, 3, 4, 5].includes(page) ? logistics() : "");
   mount(
-    $("#mapSlot"),
+    $("#mapSlot") || $("#messMap"),
     [
       ...places,
       ...(payload.rows || [])
@@ -512,7 +512,7 @@ views[1] = () => {
     hostel() +
     field("Day", "day", M.days) +
     field("Meal", "meal", ["Breakfast", "Lunch", "Dinner"]) +
-    "</div>" +
+    '</div><section id="messMap" aria-label="Mess and hostel map"></section>' +
     panel(
       "<h3>" +
         s.day +
@@ -1947,6 +1947,14 @@ let fix = null,
   locationSequence = 0;
 tabs.push("Campus Map");
 buttons.location = () => buttons.page(7);
+buttons.expandMap = () => {
+  locationSequence++;
+  fix = null;
+  previewRoute = null;
+  geoMessage = "";
+  placeQuery = "";
+  buttons.page(7);
+};
 function updateFix(p, accuracy, label, stamp = Date.now()) {
   if (!valid(p)) throw Error("Check latitude and longitude.");
   fix = {
