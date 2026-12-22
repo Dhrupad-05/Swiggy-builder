@@ -8,3 +8,8 @@ __pycache__/
 .data/
 *.sqlite*
 *.traineddata
+
+!.env.example
+.next/
+*.tsbuildinfo
+next-env.d.ts

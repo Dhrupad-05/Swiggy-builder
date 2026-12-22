@@ -1,0 +1,192 @@
+import { cookies } from "next/headers";
+import {
+  randomBytes,
+  createHash,
+  createCipheriv,
+  createDecipheriv,
+} from "node:crypto";
+import { check, Issue, type Dish } from "./model";
+export const origin = process.env.APP_ORIGIN!;
+const root = "https://mcp.swiggy.com",
+  redirect_uri = origin + "/api/callback";
+const key = () => Buffer.from(process.env.COOKIE_KEY!, "hex");
+export async function save(name: string, value: object, seconds: number) {
+  const iv = randomBytes(12),
+    c = createCipheriv("aes-256-gcm", key(), iv);
+  c.setAAD(Buffer.from(name));
+  const payload = Buffer.concat([
+    iv,
+    c.update(JSON.stringify({ ...value, exp: Date.now() + seconds * 1000 })),
+    c.final(),
+    c.getAuthTag(),
+  ]);
+  (await cookies()).set(name, payload.toString("base64url"), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: origin.startsWith("https:"),
+    path: "/api",
+    maxAge: seconds,
+  });
+}
+export async function read(name: string) {
+  try {
+    const b = Buffer.from((await cookies()).get(name)!.value, "base64url");
+    const c = createDecipheriv("aes-256-gcm", key(), b.subarray(0, 12));
+    c.setAAD(Buffer.from(name));
+    c.setAuthTag(b.subarray(-16));
+    const val = JSON.parse(
+      Buffer.concat([c.update(b.subarray(12, -16)), c.final()]).toString(),
+    );
+    if (val.exp > Date.now()) return val;
+  } catch {
+    return;
+  }
+}
+async function post(path: string, body: object, token?: string) {
+  const res = await fetch(root + path, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(16000),
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...(token
+        ? {
+            Authorization: "Bearer " + token,
+            "MCP-Protocol-Version": "2025-06-18",
+          }
+        : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  check(res.status !== 401, "Reconnect Swiggy to continue.");
+  check(
+    res.ok,
+    res.status === 429
+      ? "Swiggy is busy. Wait a minute and try again."
+      : "Swiggy could not complete this request. Check your connection and try again.",
+  );
+  if (res.status === 202 || res.status === 204) return;
+  const text = await res.text();
+  return text ? JSON.parse(text) : undefined;
+}
+export async function connect(uid: string) {
+  const client_id =
+    process.env.SWIGGY_CLIENT_ID ||
+    (
+      await post("/auth/register", {
+        client_name: "Swiggy Campus",
+        redirect_uris: [redirect_uri],
+        grant_types: ["authorization_code"],
+        response_types: ["code"],
+        scope: "mcp:tools",
+        token_endpoint_auth_method: "none",
+      })
+    ).client_id;
+  check(client_id, "Swiggy registration failed.");
+  const state = randomBytes(32).toString("base64url"),
+    verifier = randomBytes(32).toString("base64url");
+  await save("flow", { uid, state, verifier, client_id }, 600);
+  return {
+    url:
+      root +
+      "/auth/authorize?" +
+      new URLSearchParams({
+        response_type: "code",
+        client_id,
+        redirect_uri,
+        scope: "mcp:tools",
+        state,
+        code_challenge_method: "S256",
+        code_challenge: createHash("sha256")
+          .update(verifier)
+          .digest("base64url"),
+      }),
+  };
+}
+export async function complete(q: URLSearchParams) {
+  const f = await read("flow");
+  check(f && q.get("state") === f.state && q.get("code"), "Invalid callback.");
+  await save("flow", {}, 0);
+  const t = await post("/auth/token", {
+    client_id: f.client_id,
+    grant_type: "authorization_code",
+    redirect_uri,
+    code: q.get("code"),
+    code_verifier: f.verifier,
+  });
+  check(t?.access_token, "No Swiggy token.");
+  await save(
+    "food",
+    { uid: f.uid, token: t.access_token },
+    Math.min(t.expires_in || 3600, 86400),
+  );
+}
+export function unwrap(r: any) {
+  let v = r?.structuredContent;
+  if (!v || !Object.keys(v).length) {
+    try {
+      v = JSON.parse(r.content[0].text);
+    } catch {}
+  }
+  check(
+    !r?.isError && v && v.success !== false && !v.error,
+    String(
+      v?.error?.message ||
+        r?.content?.[0]?.text ||
+        "Swiggy returned no usable data.",
+    ).slice(0, 200),
+  );
+  return v.success === true && v.data !== undefined ? v.data : v;
+}
+export function session(token?: string) {
+  let ready = false,
+    id = 0;
+  async function rpc(method: string, params: object, notify = false) {
+    check(token, "Connect your Swiggy account first.");
+    const response = await post(
+      "/food",
+      { jsonrpc: "2.0", method, params, ...(notify ? {} : { id: ++id }) },
+      token,
+    );
+    if (notify) return;
+    check(
+      response?.result && !response.error,
+      "Swiggy tool unavailable. Reconnect and try again.",
+    );
+    return response.result;
+  }
+  return async (name: string, args: object = {}) => {
+    if (!ready) {
+      await rpc("initialize", {
+        protocolVersion: "2025-06-18",
+        clientInfo: { name: "campus", version: "1.0" },
+        capabilities: {},
+      });
+      await rpc("notifications/initialized", {}, true);
+      ready = true;
+    }
+    return unwrap(await rpc("tools/call", { name, arguments: args }));
+  };
+}
+export function dishes(raw: any): Dish[] {
+  const out = new Map<string, Dish>();
+  function collect(c: any) {
+    for (const i of c.items ?? []) {
+      if (!i.id || !i.name || !Number.isFinite(i.price)) continue;
+      out.set(i.id, {
+        id: i.id,
+        name: i.name,
+        price: Math.round(i.price * 100),
+        section: c.title,
+        veg: i.isVeg,
+        image: i.imageUrl,
+        available: !!i.inStock && !i.hasVariants && i.price > 0,
+      });
+    }
+    c.subcategories?.forEach(collect);
+  }
+  raw.categories.forEach(collect);
+  return [...out.values()];
+}
