@@ -13,6 +13,7 @@ test(
     });
     for (const ambiguous of [true, false]) {
       let preflight: any = { data: { item_count: 1 } },
+        clears = 0,
         syncs = 0,
         writes = 0,
         hasCart = false,
@@ -28,6 +29,9 @@ test(
                 { items: [{ name: "meal", id: "i", price: 20, inStock: 1 }] },
               ],
             };
+          case "flush_food_cart":
+            clears++;
+            return { success: true };
           case "update_food_cart":
             assert.equal(args.cartItems[0].quantity, 2);
             syncs++;
@@ -113,17 +117,48 @@ test(
         r = await run("a", { ...edit, revision: r.revision }, call);
         const review = () =>
           host("review", { id, revision: r.revision, confirm: true });
-        await assert.rejects(review(), /empty cart/);
+        let fingerprint = "";
+        await assert.rejects(review(), (e: any) => {
+          fingerprint = e.fingerprint;
+          return !!fingerprint;
+        });
+        const reset = () =>
+          host("review", {
+            id,
+            revision: r.revision,
+            confirm: true,
+            replace: true,
+            fingerprint,
+          });
+        await assert.rejects(
+          run(
+            "b",
+            {
+              op: "review",
+              id,
+              revision: r.revision,
+              confirm: true,
+              replace: true,
+              fingerprint,
+            },
+            call,
+          ),
+          /host/,
+        );
+
         preflight = { addressId: "other", data: { items: [] } };
         await assert.rejects(review(), /different delivery address/);
         preflight = { data: { items: [{ name: "unrelated" }] } };
         await assert.rejects(review(), /differs/);
+        await assert.rejects(reset(), /changed/);
+        assert.equal(clears, 0);
         assert.equal(syncs, 0);
         assert.equal((await host("room", { id })).phase, "open");
         preflight = ambiguous
-          ? { addressId: "a", data: {} }
+          ? { data: { item_count: 1 } }
           : { data: { items: [], item_count: 0 } };
-        r = await review();
+        r = ambiguous ? await reset() : await review();
+        assert.equal(clears, ambiguous ? 1 : 0);
         r = await review();
         assert.equal(syncs, 1);
         assert.deepEqual(r.bill.shares, { a: 2501, b: 2500 });

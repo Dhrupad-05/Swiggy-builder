@@ -54,3 +54,9 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Live cuisine discovery, map pin and saved delivery address, private solo cart, invitations, hostel discovery, automatic status updates, order history, sticky navigation and persistent theme.
 - [x] npm run build, npm audit, TEST_ROOMS=1 npm test on disposable PostgreSQL (six passed), repeated npm run migrate and two Chromium suites at 390 and 1280 px. The checkout tests simulate external data and stop before the live purchase.
 - [ ] Hosted Prisma pooler DNS, authenticated two-device notification delivery and live Swiggy account checkout still need an end-to-end check. No purchase submitted.
+
+## Cart recovery and KIIT pickup map
+- [x] Recognize explicit empty states, preserve cart metadata and check saved addresses before syncing. Unknown or mismatched contents require separate replacement consent and a fresh comparison before clearing.
+- [x] Search 54 KIIT directory records, including parent-block lookup, and render the local OSM campus layer with day/night styling.
+- [x] Production build, seven model and PostgreSQL tests, auth and student browser suites at 390 and 1280 px passed. Browser tests use intercepted provider calls and stop at purchase confirmation.
+- [ ] Confirm the account-specific response with the host. No live cart was cleared or purchased in testing.

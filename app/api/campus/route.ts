@@ -1,3 +1,4 @@
+import { CartConflict } from "../../../lib/cart";
 import { createClient } from "@supabase/supabase-js";
 import { ZodError } from "zod";
 import { Issue } from "../../../lib/model";
@@ -38,6 +39,8 @@ export async function POST(req: Request) {
     if (b.op === "status") return reply({ connected: !!token });
     return reply(await run(uid, b, session(token)));
   } catch (e) {
+    if (e instanceof CartConflict)
+      return reply({ error: e.message, cartConflict: e.fingerprint }, 409);
     if (e instanceof Issue || e instanceof ZodError)
       return reply(
         {

@@ -1,3 +1,4 @@
+import { emptyMessage } from "./cart";
 import { cookies } from "next/headers";
 import {
   randomBytes,
@@ -159,8 +160,31 @@ export function foodCart(raw: any) {
     "Swiggy returned conflicting addresses. Check your delivery address.",
   );
   const details = Object.assign({}, ...layers);
+  const payload = { ...value };
+  for (const field of [
+    "message",
+    "statusMessage",
+    "result",
+    "item_count",
+    "itemCount",
+    "items",
+    "pricing",
+    "restaurant",
+    "cart_id",
+    "isEmpty",
+    "is_empty",
+    "cartItems",
+    "cart_items",
+    "lineItems",
+    "total_items",
+    "status",
+    "code",
+  ]) {
+    if (payload[field] === undefined && details[field] !== undefined)
+      payload[field] = details[field];
+  }
   return {
-    data: value,
+    data: payload,
     addressId: ids.length ? String(ids[0]) : undefined,
     availablePaymentMethods: details.availablePaymentMethods,
     paymentOptions: details.paymentOptions,
@@ -173,6 +197,15 @@ export function unwrap(r: any, name?: string) {
       v = JSON.parse(r.content[0].text);
     } catch {}
   }
+  if (
+    name === "get_food_cart" &&
+    !r?.isError &&
+    !v?.error &&
+    v?.success !== false &&
+    emptyMessage(r?.content?.[0]?.text)
+  ) {
+    v = { ...v, message: r.content[0].text };
+  }
   check(
     !r?.isError && v && v.success !== false && !v.error,
     String(
@@ -182,6 +215,7 @@ export function unwrap(r: any, name?: string) {
     ).slice(0, 200),
   );
   if (name === "get_food_cart") return foodCart(v);
+  if (name === "flush_food_cart") return { ...v, ...v.data };
   return v.success === true && v.data !== undefined ? v.data : v;
 }
 export function session(token?: string) {

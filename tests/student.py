@@ -17,7 +17,11 @@ with sync_playwright() as pw:
                 assert data['mode']==('solo' if width==1280 else 'hostel')
                 room.update(mode=data['mode'],pin=data.get('pin'))
             if op=='change': room['lines']=[dict(id='d',user='test-user',qty=1)]
+            if op=='review' and width==390 and not data.get('replace'):
+                route.fulfill(status=409,json={'error':'Unknown cart','cartConflict':'test'})
+                return
             if op=='review':
+                if width==390:assert data.get('fingerprint')=='test'
                 room.update(phase='review',bill=dict(total=2500,delivery=500,base=2000,other=0,cash=True,methods=['Cash'],shares={'test-user':2500}))
             assert op!='place'
             result={'orders':[],'nearby':{'results':[{'name':'Nearby kitchen','id':'n','distanceKm':1.3}],'next':None},'board':[],'status':{'connected':True},'list':[],'addresses':[{'address':'Test gate','id':'a'}],'search':{'results':[{'name':'Test kitchen','id':'k'}],'next':None}}.get(op,room)
@@ -38,6 +42,11 @@ with sync_playwright() as pw:
         page.keyboard.press('Escape')
         page.get_by_text('Choose on map').click()
         expect(page.locator('.leaflet-container')).to_be_visible()
+        page.get_by_label('Search KIIT hostels').fill('KP-25D')
+        page.locator('.map-list button').first.click()
+        expect(page.get_by_text('KP 25 · directory pin')).to_be_visible()
+        page.wait_for_timeout(550)
+        if os.getenv('CAPTURE'):page.screenshot(path=f'/tmp/hostels{width}.png')
         page.get_by_text('Pin map centre').click()
         page.get_by_text('Use this pin').click()
         expect(page.get_by_text('Change pickup pin')).to_be_visible()
@@ -53,6 +62,9 @@ with sync_playwright() as pw:
         page.get_by_text('ADD',exact=True).click()
         page.get_by_text('Review on Swiggy').click()
         page.get_by_text('Sync and review').click()
+        if width==390:
+            page.get_by_text('Replace existing items…').click()
+            page.get_by_text('Clear and sync').click()
         page.get_by_text('Place order · ₹25').click()
         expect(page.get_by_text('Confirm COD · ₹25')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

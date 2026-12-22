@@ -1,9 +1,10 @@
+import { CartConflict, cartState, fingerprint } from "./cart";
 import { hostelKey, metres } from "./location";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type CampusRoom } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { check, price, quantities, type State } from "./model";
+import { Issue, check, price, quantities, type State } from "./model";
 import { dishes, session, foodCart } from "./swiggy";
 import { isDeepStrictEqual } from "node:util";
 const globalDB = globalThis as unknown as { campus?: PrismaClient };
@@ -376,50 +377,55 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   if (op === "review" && ["open", "review"].includes(s.phase)) {
     check(cartItems.length && b.confirm === true, "Confirm cart sync first.");
     const before = await cart();
-    const { items, item_count, pricing, restaurant, result } = before.data;
-    const populated = Array.isArray(items) && items.length > 0;
-    const empty =
-      (Array.isArray(items) && !items.length) ||
-      item_count === 0 ||
-      /^(empty|empty_cart|cart_empty|cart is empty)$/i.test(result ?? "");
-    // An empty cart may not yet be bound to a delivery address. Verify the
-    // original saved address before writing. Never assume an unknown cart is empty.
-    if (populated) {
-      s.bill = await confirmAddress(before);
-      s.phase = "review";
-      return commit();
-    }
-    check(
-      (items == null || Array.isArray(items)) &&
-        (item_count == null || item_count === 0) &&
-        !pricing?.to_pay &&
-        (empty ||
-          (!restaurant &&
-            before.addressId === addressId &&
-            Object.keys(before.data).every((k) =>
-              [
-                "addressId",
-                "address_id",
-                "success",
-                "data",
-                "availablePaymentMethods",
-                "paymentOptions",
-                "message",
-              ].includes(k),
-            ))),
-      "Swiggy could not verify an empty cart. Check your cart in Swiggy and try again.",
-    );
+    const status = cartState(before.data);
+    const key = fingerprint(row.id, row.revision, u, before);
+    const replace = b.replace === true;
+    if (replace)
+      check(
+        b.fingerprint === key,
+        "This cart changed. Check it again before clearing anything.",
+      );
     check(
       !before.addressId || before.addressId === addressId,
       differentAddress,
     );
-    if (!before.addressId) {
-      check(empty, "Check the cart address in Swiggy.");
-      await checkSavedAddress();
+    if (status === "populated") {
+      try {
+        s.bill = await confirmAddress(before);
+        s.phase = "review";
+        return commit();
+      } catch (err) {
+        if (
+          !(err instanceof Issue) ||
+          !err.message.startsWith("Swiggy cart differs")
+        )
+          throw err;
+        if (!replace)
+          throw new CartConflict(
+            "Swiggy cart differs from your selection. Keep it or replace its contents with this order.",
+            key,
+          );
+      }
     }
+    if (status === "unknown" && !replace)
+      throw new CartConflict(
+        "Swiggy didn’t report whether your cart is empty. Check it in Swiggy before choosing to replace it.",
+        key,
+      );
+    await checkSavedAddress();
     s.phase = "review";
     delete s.bill;
     await commit();
+    if (replace) {
+      const cleared = await call("flush_food_cart", {});
+      check(
+        cleared?.success !== false &&
+          (cleared?.success === true ||
+            cleared?.statusCode === 0 ||
+            cleared?.statusCode === 200),
+        "Swiggy did not confirm clearing the cart. Check Swiggy before retrying.",
+      );
+    }
     await call("update_food_cart", {
       addressId,
       restaurantId,

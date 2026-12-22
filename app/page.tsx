@@ -177,6 +177,7 @@ export default function Home() {
       active = false;
     };
   }, [sheet, connected, address, user?.user.id]);
+  const [conflict, setConflict] = useState("");
   const version = useRef(0);
   useEffect(() => {
     theme(
@@ -280,6 +281,10 @@ export default function Home() {
     });
     const d = await r.json();
     if (!r.ok) {
+      if (op === "review" && d.cartConflict) {
+        setConflict(d.cartConflict);
+        S("Check Swiggy cart");
+      }
       if (d.error?.includes("Reconnect Swiggy")) {
         C(false);
         A([]);
@@ -1478,6 +1483,7 @@ export default function Home() {
           {sheet === "Pickup point" && (
             <PickupMap
               initial={pin}
+              hostel={hostel}
               onSave={(p) => {
                 setPin(p);
                 S("");
@@ -1636,7 +1642,7 @@ export default function Home() {
                           {pin.longitude.toFixed(4)}
                         </button>
                       ) : (
-                        <PickupMap onSave={setPin} />
+                        <PickupMap hostel={hostel} onSave={setPin} />
                       )}
                     </>
                   )}
@@ -1688,6 +1694,70 @@ export default function Home() {
                 }
               >
                 <Copy size={17} /> Copy invite link
+              </button>
+            </>
+          )}
+          {sheet === "Check Swiggy cart" && room && (
+            <>
+              <h3>{room.kitchen}</h3>
+              {room.lines.map((l) => (
+                <small key={l.user + l.id}>
+                  {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
+                </small>
+              ))}
+              <p>
+                Clearing removes all existing items from your real Swiggy Food
+                cart, even if adding these items fails. This won’t place an
+                order.
+              </p>
+              <button
+                disabled={busy}
+                className="primary"
+                onClick={() => action("review", { confirm: true })}
+              >
+                Check again
+              </button>
+              <button
+                disabled={busy}
+                className="text"
+                onClick={() => {
+                  E("");
+                  S("Replace Swiggy cart?");
+                }}
+              >
+                Replace existing items…
+              </button>
+            </>
+          )}
+          {sheet === "Replace Swiggy cart?" && (
+            <>
+              <p>
+                This permanently clears the current Swiggy Food cart and syncs
+                the items from {room?.kitchen}. Only continue if you’re willing
+                to lose the previous items.
+              </p>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  S("");
+                  E("");
+                }}
+              >
+                Keep current cart
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => {
+                  S("Review cart");
+                  action("review", {
+                    confirm: true,
+                    replace: true,
+                    fingerprint: conflict,
+                  });
+                }}
+              >
+                Clear and sync
               </button>
             </>
           )}

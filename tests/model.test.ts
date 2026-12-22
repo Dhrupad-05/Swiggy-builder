@@ -56,3 +56,40 @@ test("Food cart retains sibling fields and rejects conflicting addresses", () =>
     /conflicting/,
   );
 });
+import { cartState } from "../lib/cart";
+test("empty messages, numeric strings and ambiguous responses", () => {
+  for (const payload of [
+    { result: "Your food cart is empty." },
+    { itemCount: "0", pricing: { to_pay: "0.00" } },
+    { items: [], item_count: "0" },
+    { status: "CART_EMPTY" },
+    { is_empty: true },
+  ])
+    assert.equal(cartState(payload), "empty");
+  for (const data of [
+    {},
+    { item_count: 1 },
+    { items: [], pricing: { to_pay: 200 } },
+    { items: [], cartItems: [{}] },
+    { result: "service error" },
+  ])
+    assert.equal(cartState(data), "unknown");
+  const normalized = unwrap(
+    { structuredContent: { data: {}, message: "Your cart is empty." } },
+    "get_food_cart",
+  );
+  assert.equal(cartState(normalized.data), "empty");
+  assert.equal(
+    cartState(
+      unwrap({ content: [{ text: "Your cart is empty." }] }, "get_food_cart")
+        .data,
+    ),
+    "empty",
+  );
+  assert.throws(() =>
+    unwrap(
+      { isError: true, content: [{ text: "Your cart is empty." }] },
+      "get_food_cart",
+    ),
+  );
+});
