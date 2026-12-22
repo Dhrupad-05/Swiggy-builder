@@ -3,7 +3,7 @@ import { PrismaClient, type CampusRoom } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { check, price, quantities, type State } from "./model";
-import { dishes, session } from "./swiggy";
+import { dishes, session, foodCart } from "./swiggy";
 import { isDeepStrictEqual } from "node:util";
 const globalDB = globalThis as unknown as { campus?: PrismaClient };
 const db = (globalDB.campus ??= new PrismaClient({
@@ -204,15 +204,33 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   check(host, "Only the host can do that.");
   check(row.revision === b.revision, conflict);
   const { addressId, restaurant: restaurantId, kitchen: restaurantName } = s;
-  const cart = () => call("get_food_cart", { addressId, restaurantName });
-  async function quote() {
-    const current = await cart();
-    const payments = await call("get_payment_options", { addressId });
+  const cart = async () =>
+    foodCart(await call("get_food_cart", { addressId, restaurantName }));
+  const differentAddress =
+    "Your Swiggy cart uses a different delivery address. Check your saved address and start a new room if it changed.";
+  async function checkSavedAddress() {
+    const current = (await addresses()).find((a: any) => a.id === addressId);
+    check(current?.address === s.address, differentAddress);
+  }
+  async function confirmAddress(current: ReturnType<typeof foodCart>) {
     check(
-      !payments.addressId || payments.addressId === addressId,
-      "Review the address in Swiggy.",
+      !current.addressId || current.addressId === addressId,
+      differentAddress,
     );
-    return price(s, { ...current, paymentOptions: payments });
+    const payments = await call("get_payment_options", { addressId });
+    const paymentAddress = payments.addressId ?? payments.address_id;
+    check(
+      paymentAddress == null || String(paymentAddress) === addressId,
+      differentAddress,
+    );
+    check(
+      current.addressId || String(paymentAddress) === addressId,
+      "Swiggy did not return a delivery address for this bill. Reconnect Swiggy and review again.",
+    );
+    return price(s, { ...current, addressId, paymentOptions: payments });
+  }
+  async function quote() {
+    return confirmAddress(await cart());
   }
   const cartItems = quantities(s.lines);
   if (op === "settle" && s.phase === "placed" && s.bill) {
@@ -239,29 +257,57 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   }
   if (op === "review" && ["open", "review"].includes(s.phase)) {
     check(cartItems.length && b.confirm === true, "Confirm cart sync first.");
+    const before = await cart();
+    const { items, item_count, pricing, restaurant, result } = before.data;
+    const populated = Array.isArray(items) && items.length > 0;
+    const empty =
+      (Array.isArray(items) && !items.length) ||
+      item_count === 0 ||
+      /^(empty|empty_cart|cart_empty|cart is empty)$/i.test(result ?? "");
+    // An empty cart may not yet be bound to a delivery address. Verify the
+    // original saved address before writing. Never assume an unknown cart is empty.
+    if (populated) {
+      s.bill = await confirmAddress(before);
+      s.phase = "review";
+      return commit();
+    }
+    check(
+      (items == null || Array.isArray(items)) &&
+        (item_count == null || item_count === 0) &&
+        !pricing?.to_pay &&
+        (empty ||
+          (!restaurant &&
+            before.addressId === addressId &&
+            Object.keys(before.data).every((k) =>
+              [
+                "addressId",
+                "address_id",
+                "success",
+                "data",
+                "availablePaymentMethods",
+                "paymentOptions",
+                "message",
+              ].includes(k),
+            ))),
+      "Swiggy could not verify an empty cart. Check your cart in Swiggy and try again.",
+    );
+    check(
+      !before.addressId || before.addressId === addressId,
+      differentAddress,
+    );
+    if (!before.addressId) {
+      check(empty, "Check the cart address in Swiggy.");
+      await checkSavedAddress();
+    }
     s.phase = "review";
     delete s.bill;
     await commit();
-    const before = await cart();
-    check(
-      before?.addressId === addressId,
-      "Swiggy did not confirm the cart address.",
-    );
-    check(
-      !before.data?.item_count || before.data?.items?.length,
-      "Verify the current cart in Swiggy.",
-    );
-    if (before.data?.items?.length) {
-      // Never replace unrelated Swiggy items, even from the same restaurant.
-      price(s, before);
-    } else {
-      await call("update_food_cart", {
-        addressId,
-        restaurantId,
-        restaurantName,
-        cartItems,
-      });
-    }
+    await call("update_food_cart", {
+      addressId,
+      restaurantId,
+      restaurantName,
+      cartItems,
+    });
     s.bill = await quote();
     return commit();
   }
@@ -276,11 +322,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     !s.limit || s.bill.total <= s.limit,
     "This order exceeds your room budget.",
   );
-  const current = (await addresses()).find((a: any) => a.id === addressId);
-  check(
-    current?.address === s.address,
-    "Delivery address changed. Start a new room.",
-  );
+  await checkSavedAddress();
   const latest = await quote();
   check(
     isDeepStrictEqual(JSON.parse(JSON.stringify(latest)), s.bill),

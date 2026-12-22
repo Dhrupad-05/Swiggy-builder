@@ -1083,9 +1083,13 @@ export default function Home() {
           {sheet === "Review cart" && (
             <>
               <p>
-                Lock edits and sync these items with your real Swiggy cart for
-                pricing. If a different cart exists, clear it yourself in Swiggy
-                first. Unlocking here won’t clear Swiggy.
+                Deliver to <strong>{room?.address}</strong>
+              </p>
+              <p>
+                We’ll check your Swiggy cart before locking edits. Sync adds
+                your items to an empty cart and gets the live bill. It won’t
+                replace a different cart or place an order. Unlocking here won’t
+                clear Swiggy.
               </p>
               <button
                 disabled={busy}

@@ -30,3 +30,29 @@ test("MCP envelopes, nested categories, no invented availability", () => {
   );
   assert.throws(() => unwrap({ isError: true, content: [{ text: "failed" }] }));
 });
+test("Food cart retains sibling fields and rejects conflicting addresses", () => {
+  const cart = { items: [], item_count: 0 };
+  for (const structuredContent of [
+    { success: true, addressId: "123", data: cart },
+    { success: true, data: { addressId: "123", data: cart } },
+    { data: { address_id: 123, ...cart } },
+    { addressId: "123", ...cart },
+  ]) {
+    const response = unwrap({ structuredContent }, "get_food_cart");
+    assert.equal(response.addressId, "123");
+    assert.equal(response.data.item_count, 0);
+  }
+  assert.throws(
+    () =>
+      unwrap(
+        {
+          structuredContent: {
+            addressId: "123",
+            data: { addressId: "321", ...cart },
+          },
+        },
+        "get_food_cart",
+      ),
+    /conflicting/,
+  );
+});

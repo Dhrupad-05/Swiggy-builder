@@ -12,7 +12,9 @@ test(
       adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
     });
     for (const ambiguous of [true, false]) {
-      let writes = 0,
+      let preflight: any = { data: { item_count: 1 } },
+        syncs = 0,
+        writes = 0,
         hasCart = false,
         total = 50.01;
       async function call(name: string, args?: any): Promise<any> {
@@ -28,13 +30,19 @@ test(
             };
           case "update_food_cart":
             assert.equal(args.cartItems[0].quantity, 2);
+            syncs++;
             hasCart = true;
             return {};
           case "get_payment_options":
-            return { cod: { available: true, id: "Cash" }, allMethods: [] };
-          case "get_food_cart":
             return {
               addressId: "a",
+              cod: { available: true, id: "Cash" },
+              allMethods: [],
+            };
+          case "get_food_cart":
+            if (!hasCart) return preflight;
+            return {
+              addressId: ambiguous ? "a" : undefined,
               availablePaymentMethods: ["Cash"],
               data: hasCart
                 ? {
@@ -96,7 +104,21 @@ test(
         r = await run("b", edit, call);
         await assert.rejects(run("a", edit, call));
         r = await run("a", { ...edit, revision: r.revision }, call);
-        r = await host("review", { id, revision: r.revision, confirm: true });
+        const review = () =>
+          host("review", { id, revision: r.revision, confirm: true });
+        await assert.rejects(review(), /empty cart/);
+        preflight = { addressId: "other", data: { items: [] } };
+        await assert.rejects(review(), /different delivery address/);
+        preflight = { data: { items: [{ name: "unrelated" }] } };
+        await assert.rejects(review(), /differs/);
+        assert.equal(syncs, 0);
+        assert.equal((await host("room", { id })).phase, "open");
+        preflight = ambiguous
+          ? { addressId: "a", data: {} }
+          : { data: { items: [], item_count: 0 } };
+        r = await review();
+        r = await review();
+        assert.equal(syncs, 1);
         assert.deepEqual(r.bill.shares, { a: 2501, b: 2500 });
         const place = () =>
           host("place", { id, revision: r.revision, confirm: true });

@@ -42,3 +42,9 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] npm ci, npm run build, npm audit (0 findings), npm run migrate on disposable PostgreSQL, TEST_ROOMS=1 npm test (4 passed).
 - [x] npm run test:ui and npm run test:student at 390 and 1280 px with browser fixtures. Live Supabase password sign-in, Next authenticated list against disposable PostgreSQL and OAuth authorization URL returned HTTP 200. Temporary account removed.
 - [ ] Apply hosted migration. Hosted database endpoints were unreachable from the test environment. Complete account holder OTP, inspect real menu and bill, and verify recovery email delivery. No live purchase tested.
+
+## Swiggy cart sync follow-up
+- [x] Supabase REST returned HTTP 200 for a zero-row select with all CampusRoom columns. Direct pooler DNS and hosted Prisma access remain unverified here.
+- [x] Keep MCP address metadata across response shapes. Check empty carts without an address against saved addresses before writing. Reject ambiguous or conflicting carts before locking.
+- [x] Production build, five tests including disposable PostgreSQL, and both browser suites passed at 390 and 1280 px. Provider responses were simulated for checkout.
+- [ ] Verify a live bill with the host's Swiggy session.

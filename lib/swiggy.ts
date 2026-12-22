@@ -123,7 +123,50 @@ export async function complete(q: URLSearchParams) {
     Math.min(t.expires_in || 3600, 86400),
   );
 }
-export function unwrap(r: any) {
+// The Food cart has its own "data" field. Keep its sibling address and
+// payment metadata whether the MCP server returns an envelope or a flat cart.
+export function foodCart(raw: any) {
+  const layers: any[] = [];
+  let value = raw;
+  while (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    layers.length < 4
+  ) {
+    check(
+      value.success !== false && !value.error,
+      "Swiggy could not read your cart. Try refreshing it.",
+    );
+    layers.push(value);
+    if (value.data == null) break;
+    check(
+      typeof value.data === "object" && !Array.isArray(value.data),
+      "Unexpected Swiggy cart format.",
+    );
+    value = value.data;
+  }
+  check(layers.length && value.data == null, "Unexpected Swiggy cart format.");
+  const ids = layers
+    .flatMap((x) => [x.addressId, x.address_id, x.paymentOptions?.addressId])
+    .filter((x) => x != null && x !== "");
+  check(
+    ids.every(
+      (x) =>
+        (typeof x === "string" || Number.isSafeInteger(x)) &&
+        String(x) === String(ids[0]),
+    ),
+    "Swiggy returned conflicting addresses. Check your delivery address.",
+  );
+  const details = Object.assign({}, ...layers);
+  return {
+    data: value,
+    addressId: ids.length ? String(ids[0]) : undefined,
+    availablePaymentMethods: details.availablePaymentMethods,
+    paymentOptions: details.paymentOptions,
+  };
+}
+export function unwrap(r: any, name?: string) {
   let v = r?.structuredContent;
   if (!v || !Object.keys(v).length) {
     try {
@@ -138,6 +181,7 @@ export function unwrap(r: any) {
         "Swiggy returned no usable data.",
     ).slice(0, 200),
   );
+  if (name === "get_food_cart") return foodCart(v);
   return v.success === true && v.data !== undefined ? v.data : v;
 }
 export function session(token?: string) {
@@ -167,7 +211,7 @@ export function session(token?: string) {
       await rpc("notifications/initialized", {}, true);
       ready = true;
     }
-    return unwrap(await rpc("tools/call", { name, arguments: args }));
+    return unwrap(await rpc("tools/call", { name, arguments: args }), name);
   };
 }
 export function dishes(raw: any): Dish[] {
