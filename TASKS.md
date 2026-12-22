@@ -86,3 +86,9 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Reuse initialized MCP sessions per signed-in token instead of a new initialize handshake per API request.
 - [x] Map JSON-RPC -32000 busy/rate-limit errors to PROVIDER_RATE_LIMITED and stop automatic retry storms on 429 without a short Retry-After.
 - [x] Unit test session reuse and -32000 busy handling; transport is tested with a mocked fetch, not with a live Swiggy session.
+
+## Rate limit and missing cart details
+- [x] Separate local checkout and general request counts. Honor provider pauses and coalesce discovery.
+- [x] Require consent for unreadable carts and verify the cart address separately from payment options.
+- [x] Run production build, 18 tests on local Postgres, and browser recovery tests with simulated provider responses.
+- [ ] Verify the gateway wait time and final cart readback in a live signed-in Swiggy session.

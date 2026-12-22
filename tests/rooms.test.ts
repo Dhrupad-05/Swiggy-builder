@@ -381,6 +381,7 @@ test(
         case "get_food_cart":
           return {
             addressId: hideAddress ? undefined : external.addressId,
+            paymentOptions: hideAddress ? {addressId:"a"} : undefined,
             data: hideAddress ? { ...external, addressId: undefined } : external,
           };
         case "get_payment_options":

@@ -90,13 +90,13 @@ with sync_playwright() as pw:
         print(width, 'student flow passed')
         page.close()
 
-    # Mandatory regression: matching items at an unmapped Swiggy address.
-    for width in [390, 1280]:
+    # Matching selections and a separate unreadable cart behind a cooldown.
+    for width in [390, 1280, 412]:
         page = browser.new_page(viewport={'width': width, 'height': 844})
         page.set_default_timeout(6000)
         auth_routes(page)
         room = dict(id='r2', host=True, invite='b' * 20, kitchen='Test kitchen', label='Test wing', phase='open', revision=1, closes='2099-01-01T00:00:00Z', people={'test-user': 'Host'}, menu=[dict(id='d', name='Test dish', available=True, price=2000, veg=True)], lines=[], limit=0, address='Test gate', mode='solo')
-        fixed = {'value': False}
+        fixed = {'value': False, 'reviews': 0}
 
         def handle2(route):
             data = route.request.post_data_json
@@ -104,7 +104,17 @@ with sync_playwright() as pw:
             if op == 'change':
                 room['lines'] = [dict(id='d', user='test-user', qty=1)]
             if op == 'review' and not fixed['value']:
-                if data.get('addressSync'):
+                fixed['reviews'] += 1
+                if width == 412 and fixed['reviews'] == 1:
+                    route.fulfill(status=429, json={'code':'PROVIDER_RATE_LIMITED','retryAfterMs':1800})
+                    return
+                if width == 412 and not data.get('checkedEmpty'):
+                    route.fulfill(status=409,json={'error':'Unknown cart','kind':'unknown','cartConflict':'checked','preview':{'canCheckEmpty':True,'addressUnmapped':True,'items':[]}})
+                    return
+                if width == 412:
+                    assert data['fingerprint']=='checked' and not data.get('replace')
+                    fixed['value']=True
+                elif data.get('addressSync'):
                     assert data.get('fingerprint') == 'addr-fp'
                     fixed['value'] = True
                 else:
@@ -135,6 +145,20 @@ with sync_playwright() as pw:
         page.get_by_text('Review on Swiggy').click()
         page.get_by_text('Sync and review').click()
         dialog = page.get_by_role('dialog')
+        if width == 412:
+            sync=dialog.get_by_text('Sync and review')
+            expect(sync).to_be_disabled()
+            expect(dialog.get_by_text('Swiggy paused requests.', exact=False)).to_be_visible()
+            expect(sync).to_be_enabled()
+            assert fixed['reviews']==1
+            sync.click()
+            dialog.get_by_text('I checked Swiggy, it’s empty').click()
+            dialog.get_by_text('Accept and sync').click()
+            expect(page.get_by_text('Place order · ₹25')).to_be_visible()
+            assert fixed['reviews']==3
+            print(width,'cooldown and checked cart flow passed')
+            page.close()
+            continue
         expect(dialog.get_by_text('A Swiggy address that is not in your saved list')).to_be_visible()
         expect(dialog.get_by_text('Your food selections match.')).to_be_visible()
         expect(dialog.get_by_role('button', name='Move cart to this address')).to_be_visible()

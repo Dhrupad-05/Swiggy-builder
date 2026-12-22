@@ -153,7 +153,13 @@ export default function Home() {
     [boardLoading, setBoardLoading] = useState(false),
     [booting, setBooting] = useState(true),
     [reconcile, setReconcile] = useState<
-      { id: string; name?: string; status?: string; total?: string; time?: string }[]
+      {
+        id: string;
+        name?: string;
+        status?: string;
+        total?: string;
+        time?: string;
+      }[]
     >(),
     [trackError, trackFail] = useState("");
   const [orders, setOrders] = useState<
@@ -196,6 +202,7 @@ export default function Home() {
     reason: string;
     kind?: "address" | "items" | "unknown";
     canSyncAddress?: boolean;
+    canCheckEmpty?: boolean;
     address?: string;
     addressUnmapped?: boolean;
     addressUnknown?: boolean;
@@ -226,6 +233,12 @@ export default function Home() {
     </button>
   );
   const uid = user?.user.id || "";
+  const [pauseUntil, pause] = useState(0);
+  const remaining = Math.max(0, Math.ceil((pauseUntil - now) / 1000));
+  const cooldownKey = "swiggy-pause-" + uid;
+  useEffect(() => {
+    pause(Number(sessionStorage.getItem(cooldownKey)) || 0);
+  }, [cooldownKey]);
   useEffect(() => {
     if (error && !sheet)
       document
@@ -291,6 +304,25 @@ export default function Home() {
     }
   }
   async function api(op: string, args: object = {}) {
+    const until = Number(sessionStorage.getItem(cooldownKey));
+    if (
+      until > Date.now() &&
+      [
+        "addresses",
+        "nearby",
+        "search",
+        "more",
+        "create",
+        "delivery",
+        "review",
+        "place",
+        "reconcile",
+        "orders",
+        "track",
+        "connect",
+      ].includes(op)
+    )
+      throw Error("Swiggy requests are paused.");
     const token = (await supa.auth.getSession()).data.session?.access_token;
     const r = await fetch("/api/campus", {
       method: "POST",
@@ -307,6 +339,17 @@ export default function Home() {
     });
     const d = await r.json();
     if (!r.ok) {
+      if (d.code === "PROVIDER_RATE_LIMITED") {
+        const end = Math.max(
+          Number(sessionStorage.getItem(cooldownKey)) || 0,
+          Date.now() + (Number(d.retryAfterMs) || 60000),
+        );
+        sessionStorage.setItem(cooldownKey, String(end));
+        pause(end);
+        throw Error(
+          "Swiggy paused requests. When the timer ends, retry manually.",
+        );
+      }
       if (op === "review" && d.cartConflict) {
         setConflict({
           ...d.preview,
@@ -319,7 +362,7 @@ export default function Home() {
         S("Check Swiggy cart");
         return null;
       }
-      if (d.error?.includes("Reconnect Swiggy")) {
+      if (d.code === "SWIGGY_RECONNECT_REQUIRED") {
         C(false);
         A([]);
         K(undefined);
@@ -588,7 +631,12 @@ export default function Home() {
     K(undefined);
     O(null);
     Q("");
-    if (connected && (address || pin)) void search(false, "");
+    if (!connected || !(address || pin)) return;
+    const initial = version.current;
+    const pending = setTimeout(() => {
+      if (initial === version.current) void search(false, "");
+    }, 200);
+    return () => clearTimeout(pending);
   }, [address, pin, connected]);
   function action(op: string, args: object = {}) {
     void task(async () => {
@@ -609,14 +657,30 @@ export default function Home() {
       }
     });
   }
-  const msg = error ? (
-    <div role="alert" className="error">
-      {error}
-      <button aria-label="Dismiss" onClick={() => E("")}>
-        <X size={18} />
-      </button>
-    </div>
-  ) : null;
+  useEffect(() => {
+    if (!remaining && pauseUntil && pauseUntil <= Date.now()) {
+      pause(0);
+      if (
+        error.startsWith("Swiggy paused requests") ||
+        error === "Swiggy requests are paused."
+      )
+        E("");
+    }
+  }, [remaining, pauseUntil, error]);
+  const msg =
+    remaining > 0 ? (
+      <div className="error" role="status">
+        Swiggy paused requests. Try again in {remaining}s. Your Campus
+        selections are saved. Check Swiggy first if a sync was interrupted.
+      </div>
+    ) : error ? (
+      <div role="alert" className="error">
+        {error}
+        <button aria-label="Dismiss" onClick={() => E("")}>
+          <X size={18} />
+        </button>
+      </div>
+    ) : null;
   const feedback = (
     <>
       {!sheet && msg}
@@ -740,8 +804,7 @@ export default function Home() {
     editable = room?.phase === "open" && sec > 0;
   const estimated =
     room?.lines.reduce(
-      (n, l) =>
-        n + l.qty * (room.menu.find((d) => d.id === l.id)?.price ?? 0),
+      (n, l) => n + l.qty * (room.menu.find((d) => d.id === l.id)?.price ?? 0),
       0,
     ) || 0;
   const bill = room?.bill;
@@ -919,8 +982,13 @@ export default function Home() {
                   </div>
                   {!addresses.length && !busy && (
                     <p>
-                      Add an address in Swiggy, then refresh.{" "}
-                      <button onClick={() => task(init)}>Refresh</button>
+                      Refresh saved addresses or add one in Swiggy.{" "}
+                      <button
+                        disabled={remaining > 0}
+                        onClick={() => task(init)}
+                      >
+                        Refresh
+                      </button>
                     </p>
                   )}
                   <form
@@ -953,7 +1021,9 @@ export default function Home() {
                   </form>
                   <div className="row">
                     <h2>
-                      {query.trim() ? "Search results" : "Restaurants near you"}
+                      {query.trim()
+                        ? "Search results"
+                        : "North Indian near you"}
                     </h2>
                     <select
                       className="sort"
@@ -1053,18 +1123,19 @@ export default function Home() {
                 {pin ? "Change pickup pin" : "Choose on map"}
               </button>
               {boardIssue && <p>{boardIssue}</p>}
-              {pin && hostel.trim().length >= 2 && boardLoading && !board.length && (
-                <p role="status">Looking for open carts…</p>
-              )}
+              {pin &&
+                hostel.trim().length >= 2 &&
+                boardLoading &&
+                !board.length && <p role="status">Looking for open carts…</p>}
               {pin &&
                 hostel.trim().length >= 2 &&
                 !boardLoading &&
                 !board.length && (
-                <p>
-                  No open carts here yet. Choose a restaurant and start a hostel
-                  cart.
-                </p>
-              )}
+                  <p>
+                    No open carts here yet. Choose a restaurant and start a
+                    hostel cart.
+                  </p>
+                )}
               {board.map((r) => (
                 <button
                   className="recent"
@@ -1417,7 +1488,9 @@ export default function Home() {
                   {room.host && (
                     <>
                       <button disabled={busy} onClick={checkOrders}>
-                        {busy ? "Checking Swiggy orders…" : "Check Swiggy orders"}
+                        {busy
+                          ? "Checking Swiggy orders…"
+                          : "Check Swiggy orders"}
                       </button>
                       {reconcile && (
                         <div className="reconcile">
@@ -1615,10 +1688,7 @@ export default function Home() {
                 >
                   {busy ? "Refreshing…" : "Refresh saved addresses"}
                 </button>
-                <button
-                  className="primary"
-                  onClick={() => S("Pickup point")}
-                >
+                <button className="primary" onClick={() => S("Pickup point")}>
                   <MapPinned /> Choose on map
                 </button>
               </div>
@@ -1900,10 +1970,10 @@ export default function Home() {
           {sheet === "Check Swiggy cart" && room?.host && conflict && (
             <>
               <p role="status">{conflict.reason}</p>
-              {conflict.kind === "address" && (
+              {conflict.canSyncAddress && (
                 <p>
-                  Your food selections match. Only the delivery address needs
-                  to be verified at Swiggy.
+                  Your food selections match. Only the delivery address needs to
+                  be verified at Swiggy.
                 </p>
               )}
               <div className="cart-compare-grid">
@@ -1919,7 +1989,9 @@ export default function Home() {
                         : "Swiggy did not return an address for this cart")}
                   </span>
                   {conflict.items.length ? (
-                    conflict.items.map((item, i) => <small key={i}>{item}</small>)
+                    conflict.items.map((item, i) => (
+                      <small key={i}>{item}</small>
+                    ))
                   ) : (
                     <small>
                       Items unavailable. Check your cart in Swiggy before
@@ -1937,16 +2009,15 @@ export default function Home() {
                   ))}
                 </section>
               </div>
-              {conflict.kind === "address" ? (
+              {conflict.canSyncAddress ? (
                 <p>
-                  Swiggy holds this cart for another address. Moving the same
-                  items to your selected saved address does not clear them.
+                  Sync the matching items to your selected address, then verify
+                  the new bill.
                 </p>
               ) : conflict.kind === "unknown" ? (
                 <p>
-                  Swiggy did not confirm the delivery context. Your Campus cart
-                  is unchanged. Check again, change the address, or reconnect
-                  Swiggy.
+                  Open Swiggy Food and check the cart. If it has items, check
+                  again or review replacement. Your Campus selections are saved.
                 </p>
               ) : (
                 <p>
@@ -1956,9 +2027,20 @@ export default function Home() {
                 </p>
               )}
               <div className="sheet-actions">
-                {conflict.kind === "address" && conflict.canSyncAddress && (
+                {conflict.kind === "unknown" &&
+                  !conflict.canSyncAddress &&
+                  conflict.canCheckEmpty && (
+                    <button
+                      disabled={busy || remaining > 0}
+                      className="primary"
+                      onClick={() => S("Sync checked cart?")}
+                    >
+                      I checked Swiggy, it’s empty
+                    </button>
+                  )}
+                {conflict.canSyncAddress && (
                   <button
-                    disabled={busy}
+                    disabled={busy || remaining > 0}
                     className="primary"
                     onClick={() =>
                       action("review", {
@@ -1972,9 +2054,9 @@ export default function Home() {
                   </button>
                 )}
                 <button
-                  disabled={busy}
+                  disabled={busy || remaining > 0}
                   className={
-                    conflict.kind === "address" && conflict.canSyncAddress
+                    conflict.canSyncAddress || conflict.kind === "unknown"
                       ? ""
                       : "primary"
                   }
@@ -1984,14 +2066,14 @@ export default function Home() {
                 </button>
                 <button
                   className="text"
-                  disabled={busy}
+                  disabled={busy || remaining > 0}
                   onClick={editAddress}
                 >
                   Change delivery address
                 </button>
-                {!(conflict.kind === "address" && conflict.canSyncAddress) && (
+                {!conflict.canSyncAddress && (
                   <button
-                    disabled={busy}
+                    disabled={busy || remaining > 0}
                     className="text"
                     onClick={() => {
                       E("");
@@ -2003,7 +2085,7 @@ export default function Home() {
                 )}
                 {conflict.kind === "unknown" && connected && (
                   <button
-                    disabled={busy}
+                    disabled={busy || remaining > 0}
                     className="text"
                     onClick={() =>
                       task(async () =>
@@ -2017,6 +2099,39 @@ export default function Home() {
               </div>
             </>
           )}
+          {sheet === "Sync checked cart?" && room?.host && conflict && (
+            <>
+              <p>
+                Sync {room.kitchen} to <strong>{room.address}</strong> only if
+                you verified the Swiggy Food cart is empty.
+              </p>
+              <p>
+                Swiggy may clear existing items from another restaurant or
+                change quantities. Continue only if you accept that risk. This
+                won’t place an order.
+              </p>
+              <button
+                disabled={busy || remaining > 0}
+                onClick={() => S("Check Swiggy cart")}
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busy || remaining > 0}
+                className="primary"
+                onClick={() => {
+                  S("Review cart");
+                  action("review", {
+                    confirm: true,
+                    checkedEmpty: true,
+                    fingerprint: conflict.key,
+                  });
+                }}
+              >
+                Accept and sync
+              </button>
+            </>
+          )}
           {sheet === "Replace Swiggy cart?" && room?.host && conflict && (
             <>
               <p>
@@ -2026,7 +2141,7 @@ export default function Home() {
                 even if sync fails. This won’t place an order.
               </p>
               <button
-                disabled={busy}
+                disabled={busy || remaining > 0}
                 onClick={() => {
                   S("");
                   E("");
@@ -2036,7 +2151,7 @@ export default function Home() {
               </button>
               <button
                 className="primary"
-                disabled={busy}
+                disabled={busy || remaining > 0}
                 onClick={() => {
                   S("Review cart");
                   action("review", {
@@ -2055,7 +2170,11 @@ export default function Home() {
               <p>
                 Deliver to <strong>{room?.address}</strong>
               </p>
-              <button className="text" disabled={busy} onClick={editAddress}>
+              <button
+                className="text"
+                disabled={busy || remaining > 0}
+                onClick={editAddress}
+              >
                 Change delivery address
               </button>
               <p>
@@ -2063,14 +2182,13 @@ export default function Home() {
                 confirm separately before replacing items or placing an order.
               </p>
               <button
-                disabled={busy}
+                disabled={busy || remaining > 0}
                 className="primary"
                 onClick={() => action("review", { confirm: true })}
               >
                 {busy ? (
                   <>
-                    <LoaderCircle className="spin" size={18} /> Checking
-                    prices…
+                    <LoaderCircle className="spin" size={18} /> Checking prices…
                   </>
                 ) : (
                   "Sync and review"
@@ -2094,7 +2212,7 @@ export default function Home() {
                 order.
               </p>
               <button
-                disabled={busy}
+                disabled={busy || remaining > 0}
                 className="primary"
                 onClick={() => action("place", { confirm: true })}
               >

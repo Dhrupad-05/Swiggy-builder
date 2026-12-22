@@ -23,7 +23,7 @@ Unused tools (`create_address`, `delete_address`, `search_menu`, coupons, UPI/`c
 
 ## Verified contract notes
 
-- `get_food_cart`: the cart payload sits under `data.data`; `addressId`, `availablePaymentMethods` and `paymentOptions` are siblings. The adapter traverses up to four envelope layers and rejects conflicting address IDs across layers.
+- `get_food_cart`: the cart payload sits under `data.data`; `addressId`, `availablePaymentMethods` and `paymentOptions` are siblings. The adapter traverses up to five wrapper levels and rejects conflicting address IDs across layers.
 - `update_food_cart`: changing `restaurantId` replaces the whole cart and does not report removed items. Therefore any replacement requires explicit host consent bound to the inspected cart fingerprint and a fresh cart read immediately before `flush_food_cart`. Same-restaurant updates with the same items are used for address re-binding without clearing.
 - `get_payment_options.addressId` is documented as an echo of the requested `addressId`. It is therefore never accepted as independent proof of cart address. Only `get_food_cart`'s returned `addressId` verifies the bill destination.
 - Payment selection: only a cash/COD method actually offered by the provider is used. `cod.available === false` disables COD even if `allMethods` lists Cash. No fallback method is invented.
@@ -37,10 +37,10 @@ Unused tools (`create_address`, `delete_address`, `search_menu`, coupons, UPI/`c
 | Case | Handling |
 | --- | --- |
 | HTTP 401 | `SWIGGY_RECONNECT_REQUIRED` (401 to client) |
-| HTTP 429 | `PROVIDER_RATE_LIMITED`, honours `Retry-After`; reads retry once only for a short header, otherwise the busy message is shown immediately |
+| HTTP 429 | `PROVIDER_RATE_LIMITED`, honours `Retry-After`; pauses calls for the supplied delay or 60 seconds, with no automatic replay |
 | JSON-RPC `-32000` busy/rate-limit | `PROVIDER_RATE_LIMITED` (same policy as HTTP 429) |
-| Timeout/abort | `PROVIDER_TIMEOUT`, retried for reads only |
-| Other non-2xx | `PROVIDER_UNAVAILABLE`, retried for reads only when 5xx |
+| Timeout/abort | `PROVIDER_TIMEOUT`, no automatic retry |
+| Other non-2xx | `PROVIDER_UNAVAILABLE`, one retry for transient read failures only |
 | Invalid JSON | `INVALID_RESPONSE` |
 | MCP `isError` / `success:false` / JSON-RPC error | Surfaced as an application `Issue` with the provider message (truncated) |
 | Cart conflict | `CART_CONFLICT` with `kind`, `preview`, `fingerprint`, `canSyncAddress` |
