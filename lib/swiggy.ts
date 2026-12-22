@@ -427,6 +427,7 @@ const READ_TOOLS = new Set([
   "search_restaurants",
   "get_restaurant_menu",
   "search_menu",
+  "search_restaurants_dineout",
   "get_food_cart",
   "get_payment_options",
   "fetch_food_coupons",
@@ -459,8 +460,9 @@ const cooldowns = new Map<
 >();
 const starting = new Map<string, Promise<void>>();
 const searches = new Map<string, { until: number; result: Promise<any> }>();
-export function session(token?: string) {
-  const key = tokenKey(token || "");
+export function session(token?: string, channel: "food" | "dineout" = "food") {
+  const identity = channel + ":" + (token || "");
+  const key = tokenKey(identity);
   let id = 0;
   function guard() {
     const block = cooldowns.get(key);
@@ -481,7 +483,7 @@ export function session(token?: string) {
     check(token, "Connect your Swiggy account first.");
     guard();
     const response = await post(
-      "/food",
+      "/" + channel,
       { jsonrpc: "2.0", method, params, ...(notify ? {} : { id: ++id }) },
       token,
       timeoutMs,
@@ -540,7 +542,7 @@ export function session(token?: string) {
       capabilities: {},
     });
     await rpc("notifications/initialized", {}, true);
-    if (token) rememberSession(token);
+    if (token) rememberSession(identity);
   }
   async function execute(name: string, args: object) {
     guard();

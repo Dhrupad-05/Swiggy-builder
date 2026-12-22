@@ -1,5 +1,6 @@
 export default {
   poweredByHeader: false,
+  outputFileTracingIncludes: { "/api/campus": ["./scripts/menu_ocr.py"] },
   devIndicators: false,
   async headers() {
     return [

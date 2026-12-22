@@ -18,8 +18,12 @@ Transport: `POST https://mcp.swiggy.com/food`, JSON-RPC over Streamable HTTP, `M
 | `place_food_order` | Yes | `addressId`, `paymentMethod` (COD method id returned by Swiggy, e.g. `Cash`) | `orderId`, `status`, `normalizedStatus`, pending-payment fields | Places a real order, non-idempotent | Never retried |
 | `get_food_orders` | Yes | `addressId`, `orderCount`, `activeOnly` | `orders[].orderId,restaurantId,restaurantName,orderTotal,orderStatus,orderedTime` | Read-only | Bounded backoff |
 | `get_food_delivery_status` | Yes | `orderId` | `orderId,statusText,etaText,cancelled,delivered,disabled,pollIntervalSec` | Read-only | Bounded backoff; stops at terminal state |
+| `search_menu` | Yes | query, saved address, optional vegetarian filter, offset or restaurant context | items with menu and restaurant IDs, stock, price, variants and add-ons | Read-only | Bounded backoff |
+| `fetch_food_coupons` | Yes | restaurantId, addressId | coupon_sections, applicable codes and terms | Read-only | Bounded backoff |
+| `apply_food_coupon` | Yes | couponCode, addressId, optional cartId | Re-read live cart and payment methods | Changes the shared cart | Never retried |
+| `search_restaurants_dineout` | Yes | query, latitude, longitude | restaurants, offers, costForTwo | Read-only at /dineout with separate initialization and cooldown | Bounded backoff |
 
-Unused tools (`create_address`, `delete_address`, `search_menu`, coupons, UPI/`check_payment_status`/`confirm_order`, `track_food_order`, `report_error`) are not called. Addresses are never created or deleted by the app. UPI and Swiggy Money are not enabled.
+Unused tools (`create_address`, `delete_address`, UPI/`check_payment_status`/`confirm_order`, `track_food_order`, `report_error`) are not called. Addresses are never created or deleted by the app. UPI and Swiggy Money are not enabled.
 
 ## Verified contract notes
 

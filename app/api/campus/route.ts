@@ -1,3 +1,5 @@
+import { campus } from "../../../lib/campus";
+import { scan } from "../../../lib/ocr";
 import { CartConflict } from "../../../lib/cart";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -24,12 +26,14 @@ function limited(uid: string, op: string) {
     "review",
     "place",
     "verify",
+    "coupon",
+    "coupons",
     "reconcile",
     "change",
   ];
   const sensitive = checkout.includes(op);
-  uid += sensitive ? ":checkout" : ":general";
-  const limit = sensitive ? 40 : 180;
+  uid += op === "scan" ? ":ocr" : sensitive ? ":checkout" : ":general";
+  const limit = op === "scan" ? 6 : sensitive ? 40 : 180;
   const now = Date.now();
   const recent = (windows.get(uid) ?? []).filter((t) => now - t < 60000);
   if (recent.length >= limit) {
@@ -99,8 +103,10 @@ export async function POST(req: Request) {
         401,
       );
     const uid = user.id;
+    const maxBytes =
+      req.headers.get("x-menu-scan") === "1" ? 3600000 : MAX_BODY;
     const declared = Number(req.headers.get("content-length") || 0);
-    if (declared > MAX_BODY)
+    if (declared > maxBytes)
       return reply(
         { error: "Request is too large.", code: "INVALID_INPUT" },
         413,
@@ -114,7 +120,7 @@ export async function POST(req: Request) {
         400,
       );
     }
-    if (Buffer.byteLength(text, "utf8") > MAX_BODY)
+    if (Buffer.byteLength(text, "utf8") > maxBytes)
       return reply(
         { error: "Request is too large.", code: "INVALID_INPUT" },
         413,
@@ -138,6 +144,8 @@ export async function POST(req: Request) {
         { error: "Check your input and try again.", code: "INVALID_INPUT" },
         400,
       );
+    if (b.op !== "scan" && Buffer.byteLength(text) > MAX_BODY)
+      return reply({ error: "Request too large." }, 413);
     op = b.op.slice(0, 40);
     const localWait = limited(uid, op);
     if (localWait)
@@ -153,6 +161,7 @@ export async function POST(req: Request) {
         429,
         localWait,
       );
+    if (b.op === "scan") return reply(await scan(b.image));
     if (b.op === "connect") return reply(await connect(uid));
     if (b.op === "disconnect") {
       await save("food", {}, 0);
@@ -162,6 +171,8 @@ export async function POST(req: Request) {
     const food = await read("food"),
       token = food?.uid === uid ? food?.token : undefined;
     if (b.op === "status") return reply({ connected: !!token });
+    if (b.op === "campus")
+      return reply(await campus(uid, b, session(token, "dineout")));
     return reply(await run(uid, b, session(token)));
   } catch (e) {
     if (e instanceof CartConflict)
@@ -223,7 +234,7 @@ export async function POST(req: Request) {
         requestId,
         op,
         database,
-        error: String((e as Error)?.message || e).slice(0, 200),
+        error: e instanceof Error ? e.name : "Unknown",
       }),
     );
     return reply(

@@ -25,3 +25,15 @@ model CampusSignal {
   recipient String @id
   changed DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
 }
+
+model CampusRecord {
+  id String @id @default(uuid())
+  kind String
+  owner String
+  scope String
+  version Int @default(0)
+  state Json
+  updated DateTime @updatedAt
+  @@index([kind,scope,updated])
+  @@index([owner,kind,updated])
+}

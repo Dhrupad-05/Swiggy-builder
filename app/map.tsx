@@ -25,11 +25,13 @@ export default function PickupMap({
   hostel = "",
   onSave,
   readonly = false,
+  areas,
 }: {
   initial?: Pin;
   hostel?: string;
   onSave?: (p: Pin) => void;
   readonly?: boolean;
+  areas?: { points: [number, number][]; count: number }[];
 }) {
   const container = useRef<HTMLDivElement>(null),
     instance = useRef<LeafletMap | null>(null);
@@ -224,6 +226,23 @@ export default function PickupMap({
             }
           });
         }
+        if (areas?.length) {
+          for (const area of areas)
+            L.polygon(area.points, {
+              color: "#ec5616",
+              weight: 2,
+              fillOpacity: 0.35,
+            })
+              .bindTooltip(area.count + " participants", {
+                permanent: true,
+                direction: "center",
+              })
+              .addTo(map);
+          map.fitBounds(
+            areas.flatMap((a) => a.points),
+            { padding: [16, 16], maxZoom: 16 },
+          );
+        }
         loaded(true);
         const resize = new ResizeObserver(() => {
           map.invalidateSize();
@@ -348,20 +367,24 @@ export default function PickupMap({
         </small>
       )}
       {error && <small role="alert">{error}</small>}
-      <div className="pin-info">
-        <MapPin size={22} />
-        <div>
-          <b>{readonly ? "Group pickup point" : label}</b>
-          <small>
-            {readonly
-              ? "Meet here at the agreed time."
-              : point
-                ? (near && near.d < 500 ? "Near " + near.name + ". " : "") +
-                  "Check the public gate before saving."
-                : "Tap a marker or street to set your pickup."}
-          </small>
+      {areas ? (
+        <small>Participants per area · Public hostel locations</small>
+      ) : (
+        <div className="pin-info">
+          <MapPin size={22} />
+          <div>
+            <b>{readonly ? "Group pickup point" : label}</b>
+            <small>
+              {readonly
+                ? "Meet here at the agreed time."
+                : point
+                  ? (near && near.d < 500 ? "Near " + near.name + ". " : "") +
+                    "Check the public gate before saving."
+                  : "Tap a marker or street to set your pickup."}
+            </small>
+          </div>
         </div>
-      </div>
+      )}
       {!readonly && (
         <>
           <div className="map-save">

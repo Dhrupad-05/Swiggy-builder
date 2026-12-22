@@ -386,6 +386,21 @@ test(
               ? { ...external, addressId: undefined }
               : external,
           };
+        case "fetch_food_coupons":
+          return {
+            coupon_sections: [
+              {
+                coupons: [
+                  { id: "DEAL", applicable: true },
+                  { id: "INVALID", applicable: false },
+                ],
+              },
+            ],
+          };
+        case "apply_food_coupon":
+          assert.equal(args.couponCode, "DEAL");
+          external.pricing.to_pay = 24;
+          return {};
         case "get_payment_options":
           assert.equal(args.addressId, "a");
           // Echoes the requested address even when the cart did not return one.
@@ -485,12 +500,25 @@ test(
       assert.equal(clears, 0);
       assert.equal(r.bill.total, 2500);
       assert.deepEqual(r.bill.shares, { a: 2500 });
+      const offers = await host("coupons", { id, revision: r.revision });
+      assert.deepEqual(
+        offers.map((x: any) => x.code),
+        ["DEAL"],
+      );
+      r = await host("coupon", {
+        id,
+        revision: r.revision,
+        confirm: true,
+        couponCode: "DEAL",
+      });
+      assert.equal(r.bill.total, 2400);
+      assert.deepEqual(r.bill.shares, { a: 2400 });
       process.env.SWIGGY_REVIEW_ONLY = "true";
       try {
         const request = { id, revision: r.revision, confirm: true };
         assert.deepEqual(await host("verify", request), {
           verified: true,
-          total: 2500,
+          total: 2400,
         });
         await assert.rejects(host("place", request), /disabled/);
         assert.equal(writes, 0);

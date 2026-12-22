@@ -27,6 +27,7 @@ import { Moon, Sun, MapPinned, ChevronDown, Truck } from "lucide-react";
 import PickupMap from "./map";
 import type { Pin } from "../lib/location";
 import Bowl from "./art";
+import Campus, { CartBudget } from "./campus";
 const supa = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
@@ -100,6 +101,7 @@ function Photo({ src }: { src?: string }) {
   );
 }
 type Kitchen = {
+  selected?: { id: string; name: string; budget: number };
   offer?: string;
   id: string;
   name: string;
@@ -330,6 +332,9 @@ export default function Home() {
       [
         "addresses",
         "nearby",
+        "dishes",
+        "coupon",
+        "coupons",
         "search",
         "more",
         "create",
@@ -349,6 +354,7 @@ export default function Home() {
       method: "POST",
       headers: {
         Authorization: "Bearer " + token,
+        ...(op === "scan" ? { "X-Menu-Scan": "1" } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -360,6 +366,13 @@ export default function Home() {
     });
     const d = await r.json();
     if (!r.ok) {
+      if (d.code === "PROVIDER_RATE_LIMITED" && op === "campus") {
+        throw Error(
+          "Dineout paused requests. Try again in " +
+            Math.ceil((Number(d.retryAfterMs) || 60000) / 1000) +
+            "s. Food checkout remains separate.",
+        );
+      }
       if (d.code === "PROVIDER_RATE_LIMITED") {
         const end = Math.max(
           Number(sessionStorage.getItem(cooldownKey)) || 0,
@@ -990,6 +1003,27 @@ export default function Home() {
             </div>
             <Bowl />
           </section>
+          <Campus
+            key={uid}
+            uid={uid}
+            api={api}
+            block={hostel}
+            setBlock={setHostel}
+            pin={pin}
+            setPin={setPin}
+            address={address}
+            connected={connected}
+            open={(d, budget) => {
+              choose("solo");
+              J({
+                id: d.restaurant,
+                name: d.kitchen,
+                cuisines: [],
+                selected: { id: d.id, name: d.name, budget },
+              });
+              S("Start a cart");
+            }}
+          />
           <div className="discover">
             <section>
               <h2>What’s on your mind?</h2>
@@ -1475,6 +1509,15 @@ export default function Home() {
                     ))}
                 </div>
               ))}
+              {room.host && ["open", "review"].includes(room.phase) && (
+                <CartBudget
+                  key={room.id + room.revision}
+                  api={api}
+                  room={room}
+                  busy={busy}
+                  action={action}
+                />
+              )}
               {room.limit > 0 && (
                 <p>
                   <Wallet size={16} /> Room budget {money(room.limit)}
@@ -1863,6 +1906,12 @@ export default function Home() {
                     await api("create", {
                       addressId: address,
                       restaurant: kitchen?.id,
+                      focus: kitchen?.selected
+                        ? {
+                            id: kitchen.selected.id,
+                            name: kitchen.selected.name,
+                          }
+                        : undefined,
                       nick,
                       label: kind === "solo" ? "Solo order" : f.get("label"),
                       mode: kind,
@@ -1875,6 +1924,12 @@ export default function Home() {
               }}
             >
               <h3>{kitchen?.name}</h3>
+              {kitchen?.selected && (
+                <p>
+                  Find {kitchen.selected.name} in the menu and confirm the
+                  current price before adding.
+                </p>
+              )}
               <div className="choices">
                 {(["solo", "invite", "hostel"] as const).map((v) => (
                   <button
@@ -1978,7 +2033,13 @@ export default function Home() {
               )}
               <label>
                 Budget in ₹ (optional)
-                <input type="number" name="limit" min={1} max={1000} />
+                <input
+                  type="number"
+                  name="limit"
+                  min={1}
+                  max={1000}
+                  defaultValue={kitchen?.selected?.budget || ""}
+                />
               </label>
               <Submit busy={busy || !address || (kind === "hostel" && !pin)}>
                 Open cart
