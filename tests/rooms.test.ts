@@ -381,8 +381,10 @@ test(
         case "get_food_cart":
           return {
             addressId: hideAddress ? undefined : external.addressId,
-            paymentOptions: hideAddress ? {addressId:"a"} : undefined,
-            data: hideAddress ? { ...external, addressId: undefined } : external,
+            paymentOptions: hideAddress ? { addressId: "a" } : undefined,
+            data: hideAddress
+              ? { ...external, addressId: undefined }
+              : external,
           };
         case "get_payment_options":
           assert.equal(args.addressId, "a");
@@ -483,6 +485,24 @@ test(
       assert.equal(clears, 0);
       assert.equal(r.bill.total, 2500);
       assert.deepEqual(r.bill.shares, { a: 2500 });
+      process.env.SWIGGY_REVIEW_ONLY = "true";
+      try {
+        const request = { id, revision: r.revision, confirm: true };
+        assert.deepEqual(await host("verify", request), {
+          verified: true,
+          total: 2500,
+        });
+        await assert.rejects(host("place", request), /disabled/);
+        assert.equal(writes, 0);
+        assert.equal((await host("room", { id })).revision, r.revision);
+        hideAddress = true;
+        await assert.rejects(
+          host("verify", request),
+          /did not return a delivery address/,
+        );
+      } finally {
+        delete process.env.SWIGGY_REVIEW_ONLY;
+      }
       hideAddress = true;
       await assert.rejects(
         host("place", { id, revision: r.revision, confirm: true }),

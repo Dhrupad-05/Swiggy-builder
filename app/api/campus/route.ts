@@ -23,6 +23,7 @@ function limited(uid: string, op: string) {
     "delivery",
     "review",
     "place",
+    "verify",
     "reconcile",
     "change",
   ];
@@ -33,7 +34,7 @@ function limited(uid: string, op: string) {
   const recent = (windows.get(uid) ?? []).filter((t) => now - t < 60000);
   if (recent.length >= limit) {
     windows.set(uid, recent);
-    return true;
+    return Math.max(1, recent[0] + 60000 - now);
   }
   recent.push(now);
   windows.set(uid, recent);
@@ -41,7 +42,7 @@ function limited(uid: string, op: string) {
     for (const [key, list] of windows)
       if (!list.some((t) => now - t < 60000)) windows.delete(key);
   }
-  return false;
+  return 0;
 }
 function issueCode(message: string) {
   if (/Reconnect Swiggy/i.test(message)) return "SWIGGY_RECONNECT_REQUIRED";
@@ -138,13 +139,19 @@ export async function POST(req: Request) {
         400,
       );
     op = b.op.slice(0, 40);
-    if (limited(uid, op))
+    const localWait = limited(uid, op);
+    if (localWait)
       return reply(
         {
-          error: "Too many requests. Wait a moment and try again.",
+          error:
+            "Campus request limit reached. Try again in " +
+            Math.ceil(localWait / 1000) +
+            "s.",
+          retryAfterMs: localWait,
           code: "RATE_LIMITED",
         },
         429,
+        localWait,
       );
     if (b.op === "connect") return reply(await connect(uid));
     if (b.op === "disconnect") {
@@ -173,6 +180,9 @@ export async function POST(req: Request) {
       console.warn(
         JSON.stringify({
           event: "provider_error",
+          source: e.source,
+          tool: e.tool,
+          estimated: e.estimated,
           requestId,
           code: e.code,
           retryAfterMs: e.retryAfterMs,
@@ -187,7 +197,14 @@ export async function POST(req: Request) {
               ? 504
               : 502;
       return reply(
-        { error: e.message, code: e.code, retryAfterMs: e.retryAfterMs },
+        {
+          error: e.message,
+          code: e.code,
+          retryAfterMs: e.retryAfterMs,
+          source: e.source,
+          tool: e.tool,
+          estimated: e.estimated,
+        },
         status,
         e.retryAfterMs,
       );

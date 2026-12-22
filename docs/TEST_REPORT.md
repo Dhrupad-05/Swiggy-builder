@@ -55,3 +55,9 @@ Date: 22 December 2026.
 The production build passed. All 18 Node tests passed with three migrations applied to a disposable local Postgres. Chromium passed authentication, student checkout and stale-address recovery at 390 and 1280 px. At 412 px a simulated 429 disabled checkout until the timer ended. The test asserted a single review request during the pause, explicit consent for the unreadable cart, then bill review without submission.
 
 Read-only checks on the connected Supabase project found RLS enabled on both Campus tables, no anonymous reads or authenticated direct updates, and only CampusSignal published to Realtime among those tables. No live Swiggy credentials, cart mutations or purchases were used. Provider response tests are simulations.
+
+## Review-only regression run
+
+The Next.js build and 19 automated tests passed. The isolated Postgres tests verify the host can recheck COD eligibility without changing the room revision, attempts to purchase are rejected in review-only mode, and a missing delivery address fails verification. The rate-limit tests distinguish HTTP responses from repeated local waits and cover generic busy errors.
+
+The browser test uses a simulated provider. It verifies the purchase button is absent in review-only mode, performs the non-purchasing check, and loads an already placed fixture through a room refresh to exercise ETA and the meetup map. No real order is required to run these tests. The separate live OAuth attempt failed at consent before OTP verification, so neither authenticated checkout nor real tracking was verified.

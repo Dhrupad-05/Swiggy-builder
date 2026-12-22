@@ -53,6 +53,7 @@ function view(row: CampusRoom, u: string) {
   return {
     ...s,
     host,
+    reviewOnly: process.env.SWIGGY_REVIEW_ONLY === "true",
     order: host ? order : undefined,
     address: host ? address : "",
     id: row.id,
@@ -573,14 +574,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
         error instanceof ProviderError &&
         error.code === "PROVIDER_RATE_LIMITED"
       )
-        throw new ProviderError(
-          (cleared || updated
-            ? "Check your Swiggy cart before resuming. "
-            : "") + "Your Campus items are safe. Swiggy paused requests.",
-          error.code,
-          false,
-          error.retryAfterMs,
-        );
+        throw error;
       if (error instanceof CartConflict) throw error;
       if (cleared && !updated)
         throw new Issue(
@@ -719,7 +713,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     return await sync(true);
   }
   check(
-    op === "place" &&
+    (op === "place" || op === "verify") &&
       b.confirm === true &&
       s.phase === "review" &&
       s.bill?.cash,
@@ -729,12 +723,24 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     !s.limit || s.bill.total <= s.limit,
     "This order exceeds your room budget.",
   );
+  check(
+    op !== "place" || process.env.SWIGGY_REVIEW_ONLY !== "true",
+    "Purchase disabled in review-only mode.",
+  );
   await checkSavedAddress();
   const latest = await quote();
   check(
     isDeepStrictEqual(JSON.parse(JSON.stringify(latest)), s.bill),
     "Prices or payment options changed. Refresh the bill.",
   );
+  if (op === "verify") {
+    const fresh = await db.findUnique({
+      where: { id: row.id },
+      select: { revision: true },
+    });
+    check(fresh?.revision === row.revision, conflict);
+    return { verified: true, total: latest.total };
+  }
   // Winning the revision claim is required before the non-idempotent call.
   s.attempt = { id: randomBytes(8).toString("hex"), at: Date.now() };
   s.phase = "sending";

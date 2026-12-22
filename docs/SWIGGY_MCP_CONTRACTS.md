@@ -38,7 +38,7 @@ Unused tools (`create_address`, `delete_address`, `search_menu`, coupons, UPI/`c
 | --- | --- |
 | HTTP 401 | `SWIGGY_RECONNECT_REQUIRED` (401 to client) |
 | HTTP 429 | `PROVIDER_RATE_LIMITED`, honours `Retry-After`; pauses calls for the supplied delay or 60 seconds, with no automatic replay |
-| JSON-RPC `-32000` busy/rate-limit | `PROVIDER_RATE_LIMITED` (same policy as HTTP 429) |
+| JSON-RPC `-32000` | Explicit limit or retry interval pauses requests. A generic busy response gives `PROVIDER_UNAVAILABLE` without a quota countdown. |
 | Timeout/abort | `PROVIDER_TIMEOUT`, no automatic retry |
 | Other non-2xx | `PROVIDER_UNAVAILABLE`, one retry for transient read failures only |
 | Invalid JSON | `INVALID_RESPONSE` |

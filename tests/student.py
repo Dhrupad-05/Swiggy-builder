@@ -21,9 +21,14 @@ with sync_playwright() as pw:
             op = data['op']
             if op == 'create':
                 assert data['mode'] == ('solo' if width == 1280 else 'hostel')
-                room.update(mode=data['mode'], pin=data.get('pin'))
+                room.update(mode=data['mode'], pin=data.get('pin'),reviewOnly=width==390)
             if op == 'change':
                 room['lines'] = [dict(id='d', user='test-user', qty=1)]
+            if op == 'verify':
+                route.fulfill(json={'verified':True,'total':2500})
+                return
+            if op == 'track':
+                room.update(tracking=dict(status='On the way',eta='12 min',updated=int(time.time()*1000),next=int(time.time()*1000)+60000,done=False))
             if op == 'review' and width == 390 and not data.get('replace'):
                 route.fulfill(status=409, json={'error': 'Unknown cart', 'cartConflict': 'test', 'preview': {'address': 'Old gate', 'items': ['2 × Previous dish']}})
                 return
@@ -82,11 +87,19 @@ with sync_playwright() as pw:
             expect(page.get_by_role('dialog').get_by_text('Test gate', exact=True)).to_be_visible()
             page.get_by_text('Replace existing items…').click()
             page.get_by_text('Clear and sync').click()
-        page.get_by_text('Place order · ₹25').click()
-        expect(page.get_by_text('Confirm COD · ₹25')).to_be_visible()
+        page.get_by_text('Review payment · ₹25' if width == 390 else 'Place order · ₹25').click()
+        expect(page.get_by_text('Confirm COD · ₹25')).to_have_count(0 if width==390 else 1)
+        page.get_by_text('Verify COD without ordering').click()
+        expect(page.get_by_text('No order was submitted',exact=False)).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.keyboard.press('Escape')
         expect(page.get_by_role('dialog')).to_have_count(0)
+        if width==390:
+            room.update(phase='placed',order='test-only',revision=3)
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(page.get_by_text('Meetup map',exact=True)).to_be_visible(timeout=11000)
+            expect(page.get_by_text('12 min',exact=True)).to_be_visible()
+            expect(page.get_by_label('Pickup map')).to_be_visible()
         print(width, 'student flow passed')
         page.close()
 

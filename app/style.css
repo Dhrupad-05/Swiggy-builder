@@ -1410,3 +1410,11 @@ dialog {
     grid-template-columns: 1fr;
   }
 }
+
+.tracking-map .campus-map .pinmap {
+  height: 235px;
+  min-height: 0;
+}
+.tracking-map {margin: 18px 0;}
+.tracking-map .map-shell {margin-top: 12px;}
+.error small {display:block; margin-top: 5px;}
