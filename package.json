@@ -5,16 +5,20 @@
     "dev": "next dev",
     "build": "prisma generate && next build --webpack",
     "start": "next start",
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate && npm run ocr:assets",
     "migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:ui": "python tests/ui.py",
-    "test:student": "python tests/student.py"
+    "test:student": "python tests/student.py",
+    "ocr:assets": "node scripts/ocr-assets.mjs",
+    "prebuild": "npm run ocr:assets",
+    "predev": "npm run ocr:assets"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supabase/supabase-js": "^2.121.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@types/leaflet": "^1.9.23",
     "h3-js": "^4.5.0",
     "leaflet": "^1.9.4",
@@ -24,6 +28,7 @@
     "prisma": "^7.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "tesseract.js": "^6.0.1",
     "zod": "^4.6.7"
   },
   "private": true,

@@ -1,5 +1,5 @@
 """Simulate external HTTP boundaries in Chromium only. No real accounts or orders."""
-import os, json, time
+import os, json, time, base64
 from playwright.sync_api import sync_playwright, expect
 
 USER = {'id': 'test-user', 'email': 'student@example.invalid', 'aud': 'authenticated', 'app_metadata': {}, 'user_metadata': {}}
@@ -20,6 +20,7 @@ with sync_playwright() as pw:
         def handle(route):
             data = route.request.post_data_json
             op = data['op']
+            assert op != 'scan', 'Device OCR must never upload the photo'
             if op == 'campus':
                 action = data['action']
                 if action == 'menu':
@@ -64,6 +65,27 @@ with sync_playwright() as pw:
         page.locator('.tool-body').get_by_label('Hostel block',exact=True).fill('QC 1')
         page.get_by_text('Use block',exact=True).click()
         page.get_by_text('Add or scan a menu').click()
+        image = page.evaluate("""() => {
+            const canvas = document.createElement("canvas")
+            canvas.width = 1050
+            canvas.height = 180
+            const ctx = canvas.getContext("2d")
+            ctx.fillStyle = "white"
+            ctx.fillRect(0, 0, 1050, 180)
+            ctx.font = "bold 54px sans-serif"
+            ctx.fillStyle = "black"
+            ctx.fillText("Monday Lunch Rice and Dal", 24, 74)
+            ctx.fillText("Sunday Snacks Samosa", 24, 150)
+            return canvas.toDataURL().split(",")[1]
+        }""")
+        page.get_by_label("Menu photo",exact=True).set_input_files(dict(name="notice.png",mimeType="image/png",buffer=base64.b64decode(image)))
+        expect(page.get_by_text('OCR confidence',exact=False)).to_be_visible(timeout=30000)
+        assert not menus
+        page.get_by_text("Sun · Snacks ·",exact=False).click()
+        expect(page.get_by_label("Review dishes")).to_have_value("Samosa")
+        page.get_by_text("Mon · Lunch ·",exact=False).click()
+        expect(page.get_by_label("Review dishes")).to_have_value("Rice and Dal")
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.get_by_label('Review dishes').fill('Rice and dal')
         page.get_by_text('Save meal',exact=True).click()
         expect(page.locator('.tool-body p',has_text='Rice and dal')).to_be_visible()

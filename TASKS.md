@@ -103,3 +103,8 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Exercise isolated Postgres, review-only checkout, browser flows, OCR and live provider reachability.
 
 - [ ] Verify live Swiggy reads and COD preflight after gateway access recovers. Two read-only address requests returned HTTP 429. No purchase attempted.
+
+## Menu photo OCR
+- [x] Implement browser scanning, weekly meal review and server fallback.
+- [x] Verify OCR, browser flows, tests and setup instructions.
+- Production build, 28 tests with local PostgreSQL, test:ui and test:student passed. Chromium read a generated English notice on device at 390 and 1280 pixels. The Node-to-Python scanner also read a test PNG. No live order attempted.

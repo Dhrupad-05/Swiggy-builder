@@ -1449,3 +1449,7 @@ dialog {
 .tool-body p{margin:8px 0 14px}
 @media(max-width:900px){.campus-tools nav button{flex-direction:column;gap:6px;text-align:center;padding:12px 3px;font-size:13px}.campus-tools nav small{display:none}}
 @media(max-width:560px){.campus-tools nav{gap:5px}.campus-tools nav button{font-size:clamp(9px,2.7vw,13px);letter-spacing:-.25px}.tool-line>label{flex-basis:100%}.tool-grid>div{padding:11px}.tool-body .row{flex-wrap:wrap}}
+.photo-reader pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:14rem;overflow:auto;font:inherit}
+.photo-reader .scan-choice{display:grid;text-align:left;justify-content:stretch;width:100%;margin:6px 0;gap:4px;overflow-wrap:anywhere}
+.photo-reader .scan-choice span{font-weight:400}
+.photo-reader input[type=file]{padding:8px;font-size:13px}
