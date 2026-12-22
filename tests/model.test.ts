@@ -6,6 +6,7 @@ import {
   addressStatus,
   cartPreview,
   cartState,
+  cartStatus,
   selectionsMatch,
 } from "../lib/cart";
 test("every paisa is assigned deterministically", () => {
@@ -120,6 +121,45 @@ test("empty messages, numeric strings and ambiguous responses", () => {
       "get_food_cart",
     ),
   );
+});
+test("cart parser handles alternate nesting and metadata-only empty responses", () => {
+  const nested = unwrap(
+    {
+      structuredContent: {
+        success: true,
+        data: {
+          addressId: "a9",
+          cart: {
+            items: [
+              { menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 },
+            ],
+            pricing: { to_pay: 25, delivery_charge: 5 },
+          },
+        },
+      },
+    },
+    "get_food_cart",
+  );
+  assert.equal(nested.addressId, "a9");
+  assert.equal(nested.data.items.length, 1);
+  assert.equal(cartStatus(nested), "populated");
+  const empty = unwrap(
+    { structuredContent: { success: true, data: { addressId: "stale" } } },
+    "get_food_cart",
+  );
+  assert.equal(empty.addressId, "stale");
+  assert.equal(empty.emptyCandidate, true);
+  assert.equal(cartStatus(empty), "empty");
+  const odd = unwrap(
+    {
+      structuredContent: {
+        success: true,
+        data: { unexpected: { x: 1 } },
+      },
+    },
+    "get_food_cart",
+  );
+  assert.equal(cartStatus(odd), "unknown");
 });
 test("canonical cart comparison ignores display names and customizations differ", () => {
   const expected = [{ menu_item_id: "i", quantity: 2 }];
