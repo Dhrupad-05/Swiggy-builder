@@ -2,19 +2,34 @@
 
 A Next.js student prototype for solo orders, private groups and nearby hostel carts. Each cart uses one restaurant. The host picks a saved Swiggy delivery address, starts a timed cart and invites friends. Each friend edits only their own items. The host reviews the live bill and can confirm a **real cash-on-delivery order** when Swiggy offers COD.
 
-The five campus workflows from 7f32746 now run alongside the current checkout. Food and Dineout results come from Swiggy. Campus menus, counts, pickup rules and quotes come from authenticated contributors. Empty data stays empty. The bundled KIIT directory and street geometry are sourced reference data. Files under legacy-docs describe the earlier prototype.
+Students can scan a mess timetable, find a side dish within budget, coordinate gate pickup and split a group bill. Organisers can compare catering quotes, and diners can check Dineout offers. Food and Dineout results come from Swiggy. Campus information comes from authenticated contributors. The KIIT directory and street geometry are sourced reference data.
+
+[Setup](#local-setup) · [Campus tools](#campus-tools) · [Menu OCR](#menu-ocr) · [Checkout without buying](#verify-checkout-without-buying) · [Tests](#checks)
+
+> **For walkthroughs, keep `SWIGGY_REVIEW_ONLY=true` on the server.** This blocks order submission. Syncing or applying a coupon still changes the host’s real Swiggy cart. Scanning menus requires only a signed-in Campus account.
+
+| Component | Responsibility |
+| --- | --- |
+| Next.js App Router and TypeScript | Responsive UI, authenticated API and Swiggy OAuth |
+| Supabase and Prisma | Email login, PostgreSQL storage and private room update signals |
+| Swiggy Food and Dineout MCP | Live discovery, cart pricing, COD and order status where available |
+| Tesseract.js | On-device English menu OCR using a browser worker |
+| Optional Python, Pillow and Tesseract | Server scanning for devices that cannot run the browser reader |
 
 ## Local setup
 
-Use Node 24 and npm. In Git Bash on Windows or a Unix shell, run from the repository root.
+Use Node.js 24, npm and a Supabase project. The default scanner works without Python or a separate API service. For a fresh checkout run the following in Git Bash or a Unix shell. If you already have the repository, start inside it and keep your existing `.env.local`.
 
 ```bash
-git switch main
+git clone https://github.com/Soham-Lodh/Swiggy-builder.git
+cd Swiggy-builder
 [ -f .env.local ] || cp .env.example .env.local
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Put the generated value in COOKIE_KEY. Use a different value for each deployment. Never commit .env.local.
+On Windows PowerShell, use `if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }` for the copy step.
+
+Put the generated value in COOKIE_KEY on first setup. Use a different value for each deployment. Never commit .env.local.
 
 | Variable | Value |
 | --- | --- |
@@ -51,9 +66,57 @@ For reviewers set `CAMPUS_REVIEWERS` in the server environment to comma-separate
 | Catering | An organiser enters actual kitchen quotes and compares cost, capacity, requirements and arrival time. Export CSV, select a quote or backup, record receipt and rate it. Contact the supplier separately to confirm a booking. |
 | Dineout | Pick a map point and search with a connected Swiggy account. Check published terms with the venue. Logging an outcome rechecks the offer and rejects changed terms and repeat submissions. Outcomes are private self-reports. The app cannot promise redemption. |
 
-### Optional menu scanning
+## Menu OCR
 
-Install Python 3.11+ and Tesseract with English language data on the Next.js server. Run `python -m pip install -r scripts/requirements.txt` and check `tesseract --list-langs` for `eng`. Set `OCR_PYTHON` and `TESSERACT_CMD` to executable paths when needed. Next.js passes the image to a short-lived Python process through stdin. No extra port or Python HTTP service is needed. The script processes the photo in memory. Only reviewed text is saved when submitted. Use manual input on runtimes without Python, native binaries or child processes.
+### Scan a hostel notice
+
+1. Sign in and open **Mess+** on the home screen. Enter a hostel and select **Use block**.
+2. Set **Meal date** to a date in the timetable’s week. The reader uses Monday through Sunday. It does not infer the week from a printed date.
+3. Expand **Add or scan a menu**. Leave **This device · English** selected for local scanning.
+4. Select a clear JPEG, PNG or WebP up to 12 MB. Crop out unrelated text and keep the page upright. The app scales the longest edge to at most 1,700 pixels.
+5. Review the confidence score, date and dishes. Select a detected meal to replace the draft. For an unstructured notice, open **Extracted text** and use the full text or copy the relevant lines. Selecting another meal replaces unsaved edits.
+6. Correct the draft and press **Save meal**. Save one meal at a time, up to 600 characters. Entries are private by default. Select the sharing checkbox to request block review. Dismiss the scan when finished.
+
+The reader handles English weekday labels and Breakfast, Lunch, Snacks and Dinner. It can split clearly aligned tables. Merged cells, handwriting and tilted photos may need manual correction. A confidence score estimates recognition quality and cannot confirm that the date or dishes are right.
+
+### Browser setup and privacy
+
+The default reader downloads the worker, WebAssembly engine and English model from the app’s own origin on first use. The photo stays in the browser. Only the selected meal text and form details are submitted when you save. A failed device scan never switches to a server upload automatically.
+
+The npm install, development and production build scripts prepare `public/menu-ocr/` from locked dependencies. These generated files are ignored by Git. Include the generated public directory in your deployment. To recreate it manually, run `npm run ocr:assets`. A custom content security policy must allow same-origin workers and WebAssembly.
+
+### Optional server scanning
+
+Choose **Campus server · English** before selecting the file to send a resized JPEG to the authenticated Next.js API. Python reads the image through stdin and runs Tesseract locally. The application processes it in memory and stores no photo. This option requires a server with child-process support. The browser option remains available without it.
+
+Install Python 3.11 or newer, Tesseract and English language data on the **server**. On Debian or Ubuntu, use `sudo apt-get install tesseract-ocr tesseract-ocr-eng python3-venv`. On macOS, install Tesseract with `brew install tesseract`. On Windows, install Tesseract with the English language pack.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r scripts/requirements.txt
+tesseract --list-langs
+```
+
+Set `OCR_PYTHON` in `.env.local` to the absolute path of `.venv/bin/python`. In Windows PowerShell use the following commands and copy the printed interpreter path into `OCR_PYTHON`.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r scripts/requirements.txt
+(Resolve-Path .\.venv\Scripts\python.exe).Path
+& "C:\Program Files\Tesseract-OCR\tesseract.exe" --list-langs
+```
+
+If Tesseract is outside PATH, set `TESSERACT_CMD` to its full executable path. Confirm that `eng` appears and restart Next.js. The server allows one scan at a time per process and six requests per user per minute per process.
+
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Device scan fails to load | Run `npm run ocr:assets`, restart, and check that `/menu-ocr/worker.min.js` and `/menu-ocr/eng.traineddata.gz` return files. Check browser worker and WebAssembly support. |
+| Text appears without meal buttons | Review the extracted text. Crop to one row or type a meal manually when columns are ambiguous. |
+| Wrong week or meal | Set the date to the correct week before selecting a detected row. Double-check Sunday and month boundaries. |
+| Server scan fails | Check the server interpreter, Pillow, Tesseract executable and English data. Use the device reader if the host disallows child processes. |
+| No shared menu appears | Confirm the block, date and meal. Other students see shared submissions after reviewer approval. |
 
 ## Try the journey with two students
 
@@ -101,7 +164,7 @@ The server validates Supabase access tokens with getUser. It writes room snapsho
 ## Checks
 
 - `npm test` runs unit and MCP contract tests plus the room integration tests when `TEST_ROOMS=1`. For integration tests use an isolated PostgreSQL on 127.0.0.1, export `DATABASE_URL` and `DIRECT_URL` to that local database, run `node scripts/migrate.mjs`, then `TEST_ROOMS=1 npm test`. It substitutes the external provider and cannot place a purchase. The local database suite includes menu privacy, map suppression, pickup races, catering eligibility, Dineout terms, live-price parsing and coupon repricing.
-- With the built app running, install Python Playwright via `python -m pip install playwright`. Run `npm run test:ui` and `npm run test:student`. The second suite intercepts external responses in Chromium, covers the item-conflict replacement flow and the address-conflict recovery flow, and stops at confirmation. Set `CHROMIUM` for an existing browser executable or `BASE_URL` for a different app URL.
+- With the built app running, install Python Playwright via `python -m pip install playwright`. Run `npm run test:ui` and `npm run test:student`. The second suite runs the actual browser OCR engine on a generated menu image at mobile and desktop widths, checks that the scan stays local, intercepts external service responses, covers the item-conflict replacement flow and the address-conflict recovery flow, and stops at confirmation. Set `CHROMIUM` for an existing browser executable or `BASE_URL` for a different app URL.
 - `npm audit --omit=dev` and `npm run build` check the dependency tree and production compilation. The lockfile overrides two Prisma tooling dependencies to patched versions.
 
 ## Documentation

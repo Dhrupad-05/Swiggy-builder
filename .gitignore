@@ -13,3 +13,5 @@ __pycache__/
 .next/
 *.tsbuildinfo
 next-env.d.ts
+/public/menu-ocr/
+.venv/

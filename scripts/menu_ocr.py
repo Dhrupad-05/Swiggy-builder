@@ -3,7 +3,6 @@
 import csv
 import io
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,42 +19,6 @@ def require(ok,message,status):
     if not ok:
         raise Problem(status,message)
 
-
-
-def weekly(text):
-    day = None
-    headers = []
-    rows = []
-    for line in text.splitlines():
-        d = re.search(r"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b", line, re.IGNORECASE)
-        labels = list(re.finditer(r"\b(breakfast|lunch|dinner)\b", line, re.IGNORECASE))
-        if d:
-            day = d[1].title()
-        if len(labels) >= 2 and not d:
-            headers = [m[1].title() for m in labels]
-            continue
-        if not day:
-            continue
-        cells = []
-        if labels:
-            cells = [
-                (
-                    m[1].title(),
-                    line[
-                        m.end() : labels[i + 1].start() if i + 1 < len(labels) else None
-                    ],
-                )
-                for i, m in enumerate(labels)
-            ]
-        elif d and headers:
-            values = re.split(r"\s*\|\s*|\s{2,}", line[d.end() :].strip(" |"))
-            if len(values) == len(headers):
-                cells = zip(headers, values)
-        for meal, dishes in cells:
-            menu = dishes.strip(" |:–-")[:600]
-            if len(menu) >= 3:
-                rows.append(dict(day=day, meal=meal, menu=menu))
-    return rows
 
 
 def scan(raw):
@@ -106,7 +69,6 @@ def scan(raw):
         return dict(
             text=text,
             confidence=round(sum(scores) / len(scores)) if scores else 0,
-            segments=weekly(text),
         )
     except FileNotFoundError as e:
         raise Problem(

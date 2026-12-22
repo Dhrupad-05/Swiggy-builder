@@ -19,6 +19,8 @@ import {
 import directory from "../lib/hostels.json";
 import { money, type Room } from "../lib/model";
 import type { Pin } from "../lib/location";
+import { readPhoto } from "./photo";
+import { readMeals, mealDate } from "../lib/menu-scan";
 import PickupMap from "./map";
 
 type API = (op: string, args?: object) => Promise<any>;
@@ -202,7 +204,9 @@ function MealsAndGates(p: Props & { gate: boolean }) {
     [meal, period] = useState("Lunch"),
     [info, load] = useState<any>(),
     [text, edit] = useState(""),
-    [segments, rows] = useState<any[]>([]),
+    [raw, result] = useState(""),
+    [device, local] = useState(true),
+    [stage, progress] = useState(""),
     [confidence, score] = useState<number>(),
     [eta, setEta] = useState(0),
     [dish, suggest] = useState(""),
@@ -227,6 +231,7 @@ function MealsAndGates(p: Props & { gate: boolean }) {
     setAreas(undefined);
     if (p.block && date) void run(refresh);
   }, [p.block, date, meal]);
+  const segments = readMeals(raw);
   const menus = info?.menus || [];
   const current = menus[0]?.menu || "";
   const sides = /rice|roti|chapati|paratha/i.test(current)
@@ -324,84 +329,130 @@ function MealsAndGates(p: Props & { gate: boolean }) {
                     )}
                   </details>
                 ))}
-                <details>
+                <details open={!!raw || !!text || !!stage || undefined}>
                   <summary>Add or scan a menu</summary>
-                  <label>
-                    Menu photo · English
-                    <input
-                      type="file"
-                      accept="image/png,image/webp,image/jpeg"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        void run(async () => {
-                          if (file.size > 12000000)
-                            throw Error("Use a photo under 12 MB.");
-                          const bitmap = await createImageBitmap(file);
-                          const canvas = document.createElement("canvas"),
-                            ratio = Math.min(
-                              1,
-                              1700 / Math.max(bitmap.width, bitmap.height),
-                            );
-                          canvas.width = bitmap.width * ratio;
-                          canvas.height = bitmap.height * ratio;
-                          canvas
-                            .getContext("2d")!
-                            .drawImage(
-                              bitmap,
-                              0,
-                              0,
-                              canvas.width,
-                              canvas.height,
-                            );
-                          bitmap.close();
-                          const data = await p.api("scan", {
-                            image: canvas
-                              .toDataURL("image/jpeg", 0.85)
-                              .split(",")[1],
-                          });
-                          score(data.confidence);
-                          rows(data.segments);
-                          edit(data.text);
-                        });
-                      }}
-                    />
-                  </label>
-                  {confidence != null && (
+                  <div className="photo-reader">
+                    <label>
+                      Scan menu with
+                      <select
+                        value={device ? "device" : "server"}
+                        onChange={(e) => local(e.target.value === "device")}
+                      >
+                        <option value="device">This device · English</option>
+                        <option value="server">Campus server · English</option>
+                      </select>
+                    </label>
                     <small>
-                      OCR confidence {confidence}%. Check the day and correct
-                      the text.
+                      {device
+                        ? "The photo stays on your device. The first scan downloads the reader."
+                        : "Selecting a photo sends a resized copy to the Campus server for processing."}
                     </small>
-                  )}
-                  {segments.map((s, i) => (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        edit(s.menu);
-                        period(s.meal);
-                        const offset =
-                          [
-                            "Sun",
-                            "Mon",
-                            "Tue",
-                            "Wed",
-                            "Thu",
-                            "Fri",
-                            "Sat",
-                          ].indexOf(s.day) - new Date(date).getUTCDay();
-                        when(
-                          new Date(Date.parse(date) + offset * 86400000)
-                            .toISOString()
-                            .slice(0, 10),
-                        );
-                      }}
-                    >
-                      {s.day} · {s.meal}
-                    </button>
-                  ))}
+                    <label>
+                      Menu photo
+                      <input
+                        type="file"
+                        accept="image/png,image/webp,image/jpeg"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          void run(async () => {
+                            progress(
+                              device
+                                ? "Loading menu reader…"
+                                : "Scanning on server…",
+                            );
+                            score(undefined);
+                            result("");
+                            try {
+                              const data = await readPhoto(
+                                file,
+                                device,
+                                progress,
+                                (image) => p.api("scan", { image }),
+                              );
+                              if (!data.text.trim())
+                                throw Error(
+                                  "No text detected. Crop the photo to the menu or enter dishes manually.",
+                                );
+                              result(data.text);
+                              score(data.confidence);
+                              if (
+                                !text.trim() &&
+                                !readMeals(data.text).length &&
+                                data.text.length <= 600
+                              )
+                                edit(data.text);
+                            } finally {
+                              progress("");
+                            }
+                          });
+                        }}
+                      />
+                    </label>
+                    {stage && <p role="status">{stage}</p>}
+                    {confidence != null && (
+                      <>
+                        <small role="status">
+                          OCR confidence {confidence}%.{" "}
+                          {confidence < 70 ? "Low confidence. " : ""}Check
+                          dishes and dates before saving.
+                        </small>
+                        <details open={!segments.length}>
+                          <summary>Extracted text</summary>
+                          <pre>{raw}</pre>
+                          {raw.length <= 600 ? (
+                            <button type="button" onClick={() => edit(raw)}>
+                              Use full text
+                            </button>
+                          ) : (
+                            <small>
+                              Copy one meal at a time, up to 600 characters.
+                            </small>
+                          )}
+                        </details>
+                        {!!segments.length && (
+                          <>
+                            <p>
+                              Choose a meal from the selected week to replace
+                              your draft.
+                            </p>
+                            {segments.map((s, i) => {
+                              const target = mealDate(date, s.day);
+                              return (
+                                <button
+                                  className="scan-choice"
+                                  key={i}
+                                  onClick={() => {
+                                    edit(s.menu);
+                                    period(s.meal);
+                                    when(target);
+                                  }}
+                                >
+                                  <b>
+                                    {s.day} · {s.meal} · {target}
+                                  </b>
+                                  <span>{s.menu}</span>
+                                </button>
+                              );
+                            })}
+                          </>
+                        )}
+                        <button
+                          onClick={() => {
+                            result("");
+                            score(undefined);
+                          }}
+                        >
+                          Dismiss scan
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <Form
                     title="Save meal"
                     submit={(v) =>
+                      text.length <= 600 &&
                       save("menu", { menu: text, shared: !!v.shared })
                     }
                   >
@@ -409,10 +460,17 @@ function MealsAndGates(p: Props & { gate: boolean }) {
                       Review dishes for {date} · {meal}
                       <textarea
                         value={text}
+                        maxLength={600}
                         onChange={(e) => edit(e.target.value)}
                         required
                       />
                     </label>
+                    <small>
+                      {text.length} / 600 characters
+                      {text.length > 600
+                        ? " · Shorten this meal before saving."
+                        : ""}
+                    </small>
                     <Toggle name="shared">
                       Submit for block review and sharing
                     </Toggle>
