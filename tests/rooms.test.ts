@@ -59,6 +59,13 @@ test(
                   }
                 : {},
             };
+          case "get_food_delivery_status":
+            return {
+              orderId: "o",
+              statusText: "Delivered",
+              delivered: true,
+              pollIntervalSec: 30,
+            };
           case "place_food_order":
             writes++;
             if (ambiguous) throw Error("timeout");
@@ -133,11 +140,108 @@ test(
           ambiguous ? "uncertain" : "placed",
         );
         await assert.rejects(place());
+        if (!ambiguous) {
+          const placed = await host("room", { id });
+          const tracked = await host("track", {
+            id,
+            revision: placed.revision,
+          });
+          assert.equal(tracked.tracking.done, true);
+          const shared: any = await run("b", { op: "room", id }, call);
+          assert.equal(shared.order, undefined);
+          assert.equal(shared.tracking.status, "Delivered");
+        }
         assert.equal(writes, 1);
       } finally {
         await db.campusRoom.delete({ where: { id } });
       }
     }
     await db.$disconnect();
+  },
+);
+test(
+  "private solo and invite rooms, normalized hostel matching, location checks and private signals",
+  { skip: process.env.TEST_ROOMS !== "1" },
+  async () => {
+    assert.equal(new URL(process.env.DATABASE_URL!).hostname, "127.0.0.1");
+    const db = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    });
+    const pin = { latitude: 20.35, longitude: 85.82 };
+    const call = async (name: string, args?: any): Promise<any> => {
+      if (name === "get_addresses")
+        return { addresses: [{ id: "a", addressLine: "gate" }] };
+      if (name === "get_restaurant_menu")
+        return { restaurant: { id: "k", name: "kitchen" }, categories: [] };
+      if (name === "search_restaurants") {
+        assert.ok(args.query);
+        assert.equal(args.latitude, pin.latitude);
+        assert.equal(args.addressId, undefined);
+        return {
+          restaurants: [
+            { id: "k", availabilityStatus: "OPEN" },
+            { id: "c", availabilityStatus: "CLOSED" },
+          ],
+        };
+      }
+      throw Error(name);
+    };
+    const guest = (args: object) =>
+      run("guest", { hostel: "kp 25d", pin, ...args }, call) as Promise<any>;
+    const created: string[] = [];
+    try {
+      for (const mode of ["solo", "invite", "hostel"]) {
+        const r: any = await run(
+          "host",
+          {
+            op: "create",
+            mode,
+            nick: "Owner",
+            addressId: "a",
+            restaurant: "k",
+            label: "KP-25D",
+            minutes: 10,
+            limit: 0,
+            pin,
+          },
+          call,
+        );
+        created.push(r.id);
+        const join = { op: "join", board: true, id: r.id, nick: "Friend" };
+        if (mode !== "hostel") {
+          if (mode === "solo") assert.equal(r.invite, undefined);
+          await assert.rejects(guest(join));
+          assert.deepEqual(await guest({ op: "board" }), []);
+          continue;
+        }
+        const board = await guest({ op: "board" });
+        assert.equal(board.length, 1);
+        assert.equal(board[0].restaurant, "k");
+        for (const key of [
+          "address",
+          "pin",
+          "invite",
+          "members",
+          "people",
+          "menu",
+        ])
+          assert.equal(board[0][key], undefined);
+        await assert.rejects(guest({ ...join, hostel: "KP-25C" }));
+        await assert.rejects(guest({ ...join, pin: { ...pin, latitude: 21 } }));
+        const member = await guest(join);
+        assert.equal(member.host, false);
+        assert.equal(member.address, "");
+        assert.equal(
+          await db.campusSignal.count({
+            where: { recipient: { in: ["host", "guest"] } },
+          }),
+          2,
+        );
+      }
+      assert.equal((await guest({ op: "nearby" })).results.length, 1);
+    } finally {
+      await db.campusRoom.deleteMany({ where: { id: { in: created } } });
+      await db.$disconnect();
+    }
   },
 );

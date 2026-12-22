@@ -24,6 +24,16 @@ export type Bill = {
   cartId?: string;
 };
 export type State = {
+  mode?: "solo" | "invite" | "hostel";
+  hostelKey?: string;
+  pin?: import("./location").Pin;
+  tracking?: {
+    status: string;
+    eta?: string;
+    updated: number;
+    done: boolean;
+    next: number;
+  };
   label: string;
   restaurant: string;
   kitchen: string;

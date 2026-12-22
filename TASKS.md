@@ -48,3 +48,9 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Keep MCP address metadata across response shapes. Check empty carts without an address against saved addresses before writing. Reject ambiguous or conflicting carts before locking.
 - [x] Production build, five tests including disposable PostgreSQL, and both browser suites passed at 390 and 1280 px. Provider responses were simulated for checkout.
 - [ ] Verify a live bill with the host's Swiggy session.
+
+## Solo and hostel discovery
+- [x] New Supabase project provisioned with both migrations. Confirmed matching SQL hash, RLS, private signal publication, two notifications for two test members and one visible signal per simulated identity. Rolled back test rows. Realtime WebSocket subscription succeeded.
+- [x] Live cuisine discovery, map pin and saved delivery address, private solo cart, invitations, hostel discovery, automatic status updates, order history, sticky navigation and persistent theme.
+- [x] npm run build, npm audit, TEST_ROOMS=1 npm test on disposable PostgreSQL (six passed), repeated npm run migrate and two Chromium suites at 390 and 1280 px. The checkout tests simulate external data and stop before the live purchase.
+- [ ] Hosted Prisma pooler DNS, authenticated two-device notification delivery and live Swiggy account checkout still need an end-to-end check. No purchase submitted.

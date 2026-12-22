@@ -13,22 +13,43 @@ with sync_playwright() as pw:
         def handle(route):
             data=route.request.post_data_json
             op=data['op']
+            if op=='create':
+                assert data['mode']==('solo' if width==1280 else 'hostel')
+                room.update(mode=data['mode'],pin=data.get('pin'))
             if op=='change': room['lines']=[dict(id='d',user='test-user',qty=1)]
             if op=='review':
                 room.update(phase='review',bill=dict(total=2500,delivery=500,base=2000,other=0,cash=True,methods=['Cash'],shares={'test-user':2500}))
             assert op!='place'
-            result={'status':{'connected':True},'list':[],'addresses':[{'address':'Test gate','id':'a'}],'search':{'results':[{'name':'Test kitchen','id':'k'}],'next':None}}.get(op,room)
+            result={'orders':[],'nearby':{'results':[{'name':'Nearby kitchen','id':'n','distanceKm':1.3}],'next':None},'board':[],'status':{'connected':True},'list':[],'addresses':[{'address':'Test gate','id':'a'}],'search':{'results':[{'name':'Test kitchen','id':'k'}],'next':None}}.get(op,room)
             route.fulfill(json=result)
         page.route('**/api/campus',handle)
         page.goto(os.getenv("BASE_URL","http://localhost:3000"))
         page.get_by_label('Email address').fill(user['email'])
         page.locator('input[type=password]').fill('test-password')
         page.get_by_role('button',name='Sign in',exact=True).click()
+        expect(page.get_by_text('Nearby kitchen')).to_be_visible()
+        page.get_by_label('Dark mode').click()
+        expect(page.locator('html')).to_have_attribute('data-theme','dark')
+        page.wait_for_timeout(350)
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        if os.getenv('CAPTURE'): page.screenshot(path=f'/tmp/home{width}.png')
+        page.get_by_label('My orders').click()
+        expect(page.get_by_text('No Swiggy orders returned.')).to_be_visible()
+        page.keyboard.press('Escape')
+        page.get_by_text('Choose on map').click()
+        expect(page.locator('.leaflet-container')).to_be_visible()
+        page.get_by_text('Pin map centre').click()
+        page.get_by_text('Use this pin').click()
+        expect(page.get_by_text('Change pickup pin')).to_be_visible()
         page.get_by_label('Search restaurants').fill('meal')
         page.get_by_role('button',name='Search',exact=True).click()
         page.get_by_text('Test kitchen').click()
-        page.get_by_label('Hostel or pickup point').fill('Test wing')
-        page.get_by_text('Open cart').click()
+        expect(page.get_by_text('Just me')).to_have_attribute('aria-pressed','true')
+        if width==390:
+            page.get_by_text('Hostel',exact=True).click()
+            page.get_by_label('Hostel or pickup point').fill('KP-25D')
+        page.get_by_role('checkbox').check()
+        page.get_by_text('Open cart',exact=True).click()
         page.get_by_text('ADD',exact=True).click()
         page.get_by_text('Review on Swiggy').click()
         page.get_by_text('Sync and review').click()

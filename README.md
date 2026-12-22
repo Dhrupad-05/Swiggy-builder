@@ -1,6 +1,6 @@
 # Swiggy Campus
 
-A Next.js student prototype for one hostel group ordering from one restaurant. The host picks a saved Swiggy delivery address, starts a timed cart and invites friends. Each friend edits only their own items. The host reviews the live bill and can confirm a **real cash-on-delivery order** when Swiggy offers COD.
+A Next.js student prototype for solo orders, private groups and nearby hostel carts. Each cart uses one restaurant. The host picks a saved Swiggy delivery address, starts a timed cart and invites friends. Each friend edits only their own items. The host reviews the live bill and can confirm a **real cash-on-delivery order** when Swiggy offers COD.
 
 This branch replaces the simulated Python checkout. The app has no seed restaurants, offline catalogue or fake order confirmations. The old maps, mess OCR, forecasting, simulated gate capacity, catering and Dineout modules are outside this implementation. See commit 7f32746 for the original project. Files under legacy-docs are historical, including their setup and pilot assumptions.
 
@@ -9,8 +9,8 @@ This branch replaces the simulated Python checkout. The app has no seed restaura
 Use Node 24 and npm. In Git Bash on Windows or a Unix shell, run from the repository root.
 
 ```bash
-git switch campus-next
-cp .env.example .env.local
+git switch main
+[ -f .env.local ] || cp .env.example .env.local
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
@@ -33,22 +33,32 @@ npm run migrate
 npm run dev
 ```
 
-Open [localhost](http://localhost:3000). For a production check use `npm run build` then `npm start`. For hosted migrations with DIRECT_URL already injected use `npx prisma migrate deploy`. The migration adds CampusRoom with RLS enabled and no client policies. The Prisma connection must have owner privileges. There is no SQLite data import. A P1001 error means to check the pooler hostname, DNS, password, network access and port 5432 before retrying. The app uses port 6543 separately.
+Open [localhost](http://localhost:3000). For a production check use `npm run build` then `npm start`. Run `npm run migrate` with both connection strings pointing to the same project. It uses the direct session pooler and the Prisma CLI. On a database provisioned through the Supabase migration named campus_rooms_and_private_signals it compares the installed SQL to both initial migrations. Only an exact match is baselined with Prisma before deploying pending changes. On an empty database it deploys normally. The script can be repeated. CampusRoom has RLS enabled and no direct browser access. CampusSignal contains one timestamp per participant with access restricted to the recipient. Only this signal table is added to Supabase Realtime. On plain PostgreSQL the Supabase-specific policy and publication setup is skipped. The Prisma connection must have owner privileges. There is no SQLite data import. A P1001 error means to check the pooler hostname, DNS, password, network access and port 5432 before retrying. The app uses port 6543 separately.
 
 ## Try the journey with two students
 
 1. Sign up and confirm the email. A Gmail address works with a separate Campus password. Use Forgot password for email recovery.
 2. The host selects **Connect Swiggy** and completes Swiggy's own phone verification. OAuth uses dynamic registration, PKCE and the exact callback `APP_ORIGIN/api/callback`. For a pre-registered public client you may set SWIGGY_CLIENT_ID. Only localhost supports HTTP. The encrypted HttpOnly cookie lasts up to 24 hours. Reconnect on expiry.
-3. Choose a saved address that campus rules permit. Search for a restaurant or cuisine. Only open restaurants returned by Food MCP appear. Choose a kitchen, a display name, a hostel or gate, a 1–60 minute window and an optional group spending limit.
-4. Share Invite privately with a second signed-in student. Use another browser profile on localhost, or a private HTTPS deployment for separate devices. Anyone with the invite and a verified account can join before closing, up to 20 members. The room refreshes every five seconds. It shows member names and selections. Only the host sees the delivery address. Without invites this is a solo order.
+3. Select a saved Swiggy address in the sticky navigation bar. The home feed combines three live cuisine searches, removes duplicates and sorts open kitchens by distance when available. It is a selection, not a complete directory. Choose a cuisine, enter a search or sort by distance, time or rating. The theme follows your system until you choose dark or light mode.
+4. Pick a restaurant and choose one of the following modes. Use a second browser profile on localhost or a private HTTPS deployment for separate devices.
+
+   - **Just me** opens a private cart for 24 hours. No invite is generated for display and the server rejects joins.
+   - **Invite only** lets people with the private link or code join for 1–60 minutes.
+   - **Hostel** lists a group to signed-in users who enter a matching block and select a point within 750 m. For example KP-25D and kp 25d match. Use a public pickup gate. In Hostel carts, type your block and tap Choose on map. Select an existing restaurant cart or start one. The board refreshes every 12 seconds. This is a discovery filter, not verified residency. Anyone with the invite can also join. Groups allow up to 20 members. Members see display names, selections, and the shared meetup pin. The full Swiggy delivery address stays with the host.
+
+   The map opens around the KIIT pilot area. Use GPS with permission or tap a point. GPS requires localhost or HTTPS. Map tiles come from OpenStreetMap and reveal the viewed area to the tile provider. The pin changes nearby discovery. It never overwrites a Swiggy address. Confirm a matching saved delivery address before creating the cart. Restaurant availability and the order use that address.
+
+   Realtime tells each member to reload authorized data. Open rooms also check every seven seconds while visible if a notification is missed.
 5. Add standard dishes and filter vegetarian items. Menu prices are indicative. Required variants are disabled and custom add-ons are unsupported. The host can load additional categories. After closing, edits stop, but the host can still check out.
 6. **Sync and review changes the host’s real Swiggy cart.** If other items exist the app blocks sync. Clear them manually in Swiggy only if you intend to. Unlocking a room does not undo changes at Swiggy. After changing quantities you may have to clear the old cart before resyncing.
 7. Inspect the provider total, delivery, residual charges and shares. Food subtotals are divided by quantity. Positive net extras are divided equally among diners. Net discounts are proportional. Largest-remainder rounding reconciles every paisa. Membership without food incurs no charge. The room budget applies to the whole bill.
-8. **Stop at the confirmation dialog for a walkthrough.** Confirming COD requests a real order. The host owes the full amount. Students reimburse the host separately and the host can mark shares received. No peer payments, UPI or card processing. The app caps checkout at ₹1,000. After success the host can request a delivery status update.
+8. **Stop at the confirmation dialog for a walkthrough.** Confirming COD requests a real order. The host owes the full amount. Students reimburse the host separately and the host can mark shares received. No peer payments, UPI or card processing. The app caps checkout at ₹1,000. After success keep the host’s cart open for automatic Swiggy delivery updates. Updates respect the provider polling interval and stop at a terminal state. Members receive the shared status and ETA. My orders also fetches the five most recent Swiggy orders across saved addresses. This is status tracking, not rider GPS.
 
 ## Operating boundaries
 
 Swiggy account eligibility, available tools, serviceability and cash availability are provider decisions. See the [Food recipe](https://mcp.swiggy.com/builders/docs/build/recipes/order-food/), [OAuth](https://mcp.swiggy.com/builders/docs/start/authenticate/) and [payment options](https://mcp.swiggy.com/builders/docs/reference/food/get_payment_options/). Never edit the Swiggy cart in another tab or room during checkout. The provider uses a shared cart. The server checks the address, items, quantity, pricing and payment options again before claiming the room revision. There is no atomic lock across external clients. If a request times out or remains in sending or uncertain state, verify Swiggy order history before any further purchase. No automatic retry.
+
+When switching projects, update all four database and Supabase values together, rebuild Next.js and sign in again. Project accounts, carts and saved credentials are not copied between databases.
 
 The server validates Supabase access tokens with getUser. It writes room snapshots with optimistic concurrency checks. PostgreSQL holds member IDs, display names, menu snapshots, selections, host address and order metadata. The timer does not erase them. Restrict database access, remove pilot rows after the experiment, and add retention, rate limits and operational monitoring before scaling. Do not publish participant records. No campus findings or business uplift have been assumed.
 

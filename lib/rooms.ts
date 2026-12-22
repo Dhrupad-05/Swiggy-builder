@@ -1,3 +1,4 @@
+import { hostelKey, metres } from "./location";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type CampusRoom } from "@prisma/client";
 import { randomBytes } from "node:crypto";
@@ -13,6 +14,18 @@ const db = (globalDB.campus ??= new PrismaClient({
     connectionTimeoutMillis: 8000,
   }),
 })).campusRoom;
+const pinSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+function matches(s: State, b: any) {
+  return (
+    s.mode === "hostel" &&
+    s.hostelKey === hostelKey(name.parse(b.hostel)) &&
+    s.pin &&
+    metres(s.pin, pinSchema.parse(b.pin)) <= 750
+  );
+}
 const id = z.string().trim().min(1).max(160);
 const name = z.string().trim().min(1).max(38);
 const conflict = "Your group updated the cart. Refresh before trying again.";
@@ -25,7 +38,7 @@ function view(row: CampusRoom, u: string) {
     order: host ? order : undefined,
     address: host ? address : "",
     id: row.id,
-    invite: host ? row.invite : undefined,
+    invite: host && s.mode !== "solo" ? row.invite : undefined,
     closes: row.closes,
     revision: row.revision,
   };
@@ -46,18 +59,91 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     }));
   }
   if (op === "addresses") return addresses();
-  if (op === "search") {
-    const r = await call("search_restaurants", {
-      query: id.parse(b.query),
-      addressId: id.parse(b.addressId),
-      offset: z.number().int().nonnegative().default(0).parse(b.offset),
-    });
+  if (op === "search" || op === "nearby") {
+    const location = b.pin
+      ? pinSchema.parse(b.pin)
+      : { addressId: id.parse(b.addressId) };
+    const offset = z.number().int().nonnegative().default(0).parse(b.offset);
+    const find = async (query: string) =>
+      call("search_restaurants", { ...location, query, offset });
+    // Search requires a nonempty cuisine or restaurant. Merge, deduplicate and rank actual matches.
+    const pages =
+      op === "nearby"
+        ? [await find("North Indian")]
+        : [await find(id.parse(b.query))];
+    if (op === "nearby") {
+      for (const category of ["Biryani", "South Indian"]) {
+        try {
+          pages.push(await find(category));
+        } catch {
+          break;
+        }
+      }
+    }
+    const unique = new Map<string, any>();
+    for (const page of pages)
+      for (const k of page.restaurants ?? []) {
+        if (k.id && k.availabilityStatus === "OPEN") unique.set(k.id, k);
+      }
+    const results = [...unique.values()];
+    if (op === "nearby")
+      results.sort(
+        (a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity),
+      );
     return {
-      results: r.restaurants.filter(
-        (k: any) => k.id && k.availabilityStatus === "OPEN",
-      ),
-      next: r.hasMore && r.nextOffset != null ? Number(r.nextOffset) : null,
+      results,
+      next:
+        op === "search" && pages[0].hasMore && pages[0].nextOffset != null
+          ? Number(pages[0].nextOffset)
+          : null,
     };
+  }
+  if (op === "board") {
+    const key = hostelKey(name.parse(b.hostel));
+    check(key.length >= 2, "Enter a hostel name.");
+    const pin = pinSchema.parse(b.pin);
+    const rows = await db.findMany({
+      where: {
+        closes: { gt: new Date() },
+        state: { path: ["hostelKey"], equals: key },
+      },
+      orderBy: { closes: "asc" },
+      take: 80,
+    });
+    return rows.flatMap((r) => {
+      const s = r.state as unknown as State;
+      if (
+        !matches(s, b) ||
+        s.phase !== "open" ||
+        r.members.length >= 20 ||
+        r.members.includes(u)
+      )
+        return [];
+      return [
+        {
+          id: r.id,
+          kitchen: s.kitchen,
+          restaurant: s.restaurant,
+          label: s.label,
+          count: r.members.length,
+          closes: r.closes,
+          distance: Math.round(metres(pin, s.pin!) / 50) * 50,
+        },
+      ];
+    });
+  }
+  if (op === "orders") {
+    const history = await call("get_food_orders", {
+      addressId: id.parse(b.addressId),
+      orderCount: 5,
+    });
+    return history.orders.map((o: any) => ({
+      id: o.orderId,
+      name: o.restaurantName,
+      status: o.orderDeliveryStatus || o.orderStatus,
+      total: o.orderTotal,
+      time: o.orderedTime,
+    }));
   }
   if (op === "list") {
     const rows = await db.findMany({
@@ -78,8 +164,10 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     });
   }
   if (op === "create") {
-    const { label, nick, addressId, restaurant, minutes, limit } = z
+    const { label, nick, addressId, restaurant, minutes, limit, mode, pin } = z
       .object({
+        mode: z.enum(["solo", "invite", "hostel"]).default("invite"),
+        pin: pinSchema.optional(),
         label: name,
         nick: name,
         addressId: id,
@@ -102,7 +190,14 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       m.restaurant?.id === restaurant && m.restaurant.isOpen !== false,
       "This kitchen is unavailable.",
     );
+    if (mode === "hostel")
+      check(
+        pin && hostelKey(label).length >= 2,
+        "Choose a hostel and pin the shared pickup point.",
+      );
     const state: State = {
+      mode,
+      ...(mode === "hostel" ? { hostelKey: hostelKey(label), pin } : {}),
       label,
       address,
       addressId,
@@ -121,7 +216,9 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
           owner: u,
           members: [u],
           invite: randomBytes(10).toString("hex"),
-          closes: new Date(Date.now() + minutes * 60000),
+          closes: new Date(
+            Date.now() + (mode === "solo" ? 1440 : minutes) * 60000,
+          ),
           state,
         },
       }),
@@ -130,7 +227,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   }
   let row = await db.findUnique({
     where:
-      op === "join"
+      op === "join" && !b.board
         ? {
             invite: z
               .string()
@@ -145,6 +242,12 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   );
   const s = row.state as unknown as State,
     host = row.owner === u;
+  if (op === "join" && !row.members.includes(u)) {
+    check(
+      s.mode !== "solo" && (!b.board || matches(s, b)),
+      "Room unavailable. Check your hostel and pickup point.",
+    );
+  }
   async function commit(open = false) {
     const update = await db.updateMany({
       where: {
@@ -247,8 +350,23 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     return commit();
   }
   if (op === "track" && s.phase === "placed" && s.order) {
+    if (s.tracking && (s.tracking.done || s.tracking.next > Date.now()))
+      return view(row, u);
     const t = await call("get_food_delivery_status", { orderId: s.order });
-    return { status: t.statusText, eta: t.etaText };
+    check(t.orderId === s.order, "Swiggy returned a different order.");
+    const now = Date.now();
+    s.tracking = {
+      status: t.cancelled
+        ? "Cancelled"
+        : t.delivered
+          ? "Delivered"
+          : t.statusText || "Awaiting a delivery update",
+      eta: t.etaText,
+      updated: now,
+      done: !!(t.cancelled || t.delivered || t.disabled),
+      next: now + 1000 * Math.max(10, Number(t.pollIntervalSec) || 30),
+    };
+    return commit();
   }
   if (op === "edit" && s.phase === "review") {
     s.phase = "open";
