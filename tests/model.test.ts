@@ -1,13 +1,65 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allocate, Issue, price, quantities, type State } from "../lib/model";
-import { dishes, parseSse, unwrap } from "../lib/swiggy";
+import { dishes, parseSse, unwrap, ProviderError, session } from "../lib/swiggy";
 import {
   addressStatus,
   cartPreview,
   cartState,
+  cartStatus,
   selectionsMatch,
 } from "../lib/cart";
+test("MCP session initializes once per token and maps -32000 busy without retrying", async () => {
+  const original = globalThis.fetch;
+  const token = "session-test-" + Math.random();
+  let calls: string[] = [];
+  let busy = false;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    const body = JSON.parse(init.body);
+    calls.push(body.method + (body.params?.name ? ":" + body.params.name : ""));
+    if (body.method === "notifications/initialized")
+      return new Response(null, { status: 202 });
+    if (body.method === "initialize")
+      return Response.json({ jsonrpc: "2.0", id: body.id, result: {} });
+    if (body.method === "tools/call") {
+      if (busy)
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          error: { code: -32000, message: "Too many requests, try later" },
+        });
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result: { structuredContent: { addresses: [] } },
+      });
+    }
+    throw Error("unexpected method");
+  }) as any;
+  try {
+    await session(token)("get_addresses", { page: 1 });
+    assert.deepEqual(calls, [
+      "initialize",
+      "notifications/initialized",
+      "tools/call:get_addresses",
+    ]);
+    calls = [];
+    await session(token)("get_addresses", { page: 1 });
+    assert.deepEqual(calls, ["tools/call:get_addresses"]);
+    calls = [];
+    busy = true;
+    await assert.rejects(
+      session(token)("get_addresses", { page: 1 }),
+      (e: any) =>
+        e instanceof ProviderError &&
+        e.code === "PROVIDER_RATE_LIMITED" &&
+        /busy/i.test(e.message),
+    );
+    assert.deepEqual(calls, ["tools/call:get_addresses"]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
 test("every paisa is assigned deterministically", () => {
   for (let i = 0; i < 1000; i++) {
     const a = allocate(i, { a: 1, b: 2, c: 3 });
@@ -120,6 +172,45 @@ test("empty messages, numeric strings and ambiguous responses", () => {
       "get_food_cart",
     ),
   );
+});
+test("cart parser handles alternate nesting and metadata-only empty responses", () => {
+  const nested = unwrap(
+    {
+      structuredContent: {
+        success: true,
+        data: {
+          addressId: "a9",
+          cart: {
+            items: [
+              { menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 },
+            ],
+            pricing: { to_pay: 25, delivery_charge: 5 },
+          },
+        },
+      },
+    },
+    "get_food_cart",
+  );
+  assert.equal(nested.addressId, "a9");
+  assert.equal(nested.data.items.length, 1);
+  assert.equal(cartStatus(nested), "populated");
+  const empty = unwrap(
+    { structuredContent: { success: true, data: { addressId: "stale" } } },
+    "get_food_cart",
+  );
+  assert.equal(empty.addressId, "stale");
+  assert.equal(empty.emptyCandidate, true);
+  assert.equal(cartStatus(empty), "empty");
+  const odd = unwrap(
+    {
+      structuredContent: {
+        success: true,
+        data: { unexpected: { x: 1 } },
+      },
+    },
+    "get_food_cart",
+  );
+  assert.equal(cartStatus(odd), "unknown");
 });
 test("canonical cart comparison ignores display names and customizations differ", () => {
   const expected = [{ menu_item_id: "i", quantity: 2 }];

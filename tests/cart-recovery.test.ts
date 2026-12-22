@@ -217,3 +217,82 @@ test(
     }
   },
 );
+
+test(
+  "metadata-only empty Swiggy cart with a stale address syncs without clearing",
+  { skip: process.env.TEST_ROOMS !== "1" },
+  async () => {
+    assert.equal(new URL(process.env.DATABASE_URL!).hostname, "127.0.0.1");
+    const db = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    });
+    let clears = 0,
+      updates = 0;
+    let external: any = {};
+    let externalAddress = "stale-address";
+    const call = async (name: string, args?: any): Promise<any> => {
+      switch (name) {
+        case "get_addresses":
+          return {
+            addresses: [{ id: "a", addressLine: "Gate A" }],
+          };
+        case "get_restaurant_menu":
+          return {
+            restaurant: { id: "k", name: "kitchen", isOpen: true },
+            categories: [
+              { items: [{ id: "i", name: "meal", price: 20, inStock: 1 }] },
+            ],
+          };
+        case "get_food_cart":
+          // Live empty response: only an addressId, no items or pricing fields.
+          return { addressId: externalAddress, data: external };
+        case "get_payment_options":
+          return {
+            addressId: args.addressId,
+            cod: { available: true, id: "Cash" },
+            allMethods: [],
+          };
+        case "flush_food_cart":
+          clears++;
+          return { success: true };
+        case "update_food_cart":
+          updates++;
+          assert.equal(args.addressId, "a");
+          externalAddress = "a";
+          external = {
+            addressId: "a",
+            restaurant: { id: "k" },
+            items: [{ menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 }],
+            pricing: { to_pay: 25, delivery_charge: 5 },
+          };
+          return {};
+        default:
+          throw Error(name);
+      }
+    };
+    const host = (op: string, data: object = {}) =>
+      run("a", { op, ...data }, call) as Promise<any>;
+    let id = "";
+    try {
+      let r = await host("create", {
+        label: "wing",
+        nick: "host",
+        addressId: "a",
+        restaurant: "k",
+        minutes: 10,
+        limit: 0,
+      });
+      id = r.id;
+      r = await host("change", { id, item: "i", qty: 1, revision: r.revision });
+      r = await host("review", { id, revision: r.revision, confirm: true });
+      assert.equal(r.phase, "review");
+      assert.equal(r.bill.total, 2500);
+      assert.deepEqual(r.bill.shares, { a: 2500 });
+      assert.equal(clears, 0);
+      assert.equal(updates, 1);
+    } finally {
+      await db.campusRoom.delete({ where: { id } }).catch(() => {});
+      await db.$disconnect();
+    }
+  },
+);

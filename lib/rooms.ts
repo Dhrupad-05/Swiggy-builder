@@ -2,7 +2,7 @@ import {
   CartConflict,
   addressStatus,
   cartPreview,
-  cartState,
+  cartStatus,
   fingerprint,
   selectionsMatch,
   type ConflictKind,
@@ -503,7 +503,15 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       s.phase === "review" && !staleSync ? "review" : "open";
     const saved = await checkSavedAddress();
     const before = await cart();
-    const status = cartState(before.data);
+    const status = cartStatus(before);
+    if (status === "unknown")
+      console.error(
+        JSON.stringify({
+          event: "cart_unclassified",
+          room: row.id,
+          shape: before.shape,
+        }),
+      );
     const key = fingerprint(row.id, row.revision, u, before);
     const replace = b.replace === true;
     const fixAddress = b.addressSync === true;

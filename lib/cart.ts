@@ -47,6 +47,12 @@ export function cartState(cart: any): "populated" | "empty" | "unknown" {
     return "empty";
   return "unknown";
 }
+// Combine raw cart detection with the parser's empty-by-omission marker.
+export function cartStatus(response: any): "populated" | "empty" | "unknown" {
+  const state = cartState(response?.data);
+  if (state === "unknown" && response?.emptyCandidate === true) return "empty";
+  return state;
+}
 // Compare canonical selections: item IDs, quantities, stock and customizations.
 // Display names and presentation fields can change without changing the order.
 export function selectionsMatch(

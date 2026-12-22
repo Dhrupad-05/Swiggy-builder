@@ -126,7 +126,7 @@ async function post(
     const retryAfterMs =
       Number.isFinite(header) && header > 0
         ? Math.min(header * 1000, 15000)
-        : 3000;
+        : 0;
     throw new ProviderError(
       "Swiggy is busy. Wait a minute and try again.",
       "PROVIDER_RATE_LIMITED",
@@ -208,30 +208,112 @@ export async function complete(q: URLSearchParams) {
 }
 // The Food cart has its own "data" field. Keep its sibling address and
 // payment metadata whether the MCP server returns an envelope or a flat cart.
+const WRAPPER_KEYS = [
+  "data",
+  "cart",
+  "food_cart",
+  "foodCart",
+  "cartData",
+  "cart_data",
+  "payload",
+  "result",
+];
+const CART_SIGNALS = [
+  "items",
+  "cartItems",
+  "cart_items",
+  "lineItems",
+  "pricing",
+  "restaurant",
+  "item_count",
+  "itemCount",
+  "total_items",
+  "is_empty",
+  "isEmpty",
+  "offers",
+  "modifier_issue",
+];
+const CART_KEYS = [
+  ...CART_SIGNALS,
+  "cart_id",
+  "result",
+  "status",
+  "code",
+  "message",
+  "statusMessage",
+];
+const META_KEYS = [
+  "success",
+  "error",
+  "data",
+  "addressId",
+  "address_id",
+  "deliveryAddressId",
+  "delivery_address_id",
+  "availablePaymentMethods",
+  "available_payment_methods",
+  "paymentOptions",
+  "payment_options",
+  "allMethods",
+  "all_methods",
+  "gpoError",
+  "gpo_error",
+  "status_code",
+  "status_message",
+  "cartId",
+  "emptyCandidate",
+];
 export function foodCart(raw: any) {
   const layers: any[] = [];
-  let value = raw;
-  while (
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    layers.length < 4
-  ) {
+  const seen = new Set<any>();
+  // Walk documented and common wrapper keys. Some responses put the cart under
+  // data.cart or data.data; collect metadata (addressId, payment options) from
+  // every wrapper layer.
+  const queue: [any, number][] = [[raw, 0]];
+  while (queue.length) {
+    const [node, depth] = queue.shift()!;
+    if (
+      !node ||
+      typeof node !== "object" ||
+      Array.isArray(node) ||
+      seen.has(node) ||
+      depth > 5
+    )
+      continue;
+    seen.add(node);
     check(
-      value.success !== false && !value.error,
+      node.success !== false && !node.error,
       "Swiggy could not read your cart. Try refreshing it.",
     );
-    layers.push(value);
-    if (value.data == null) break;
-    check(
-      typeof value.data === "object" && !Array.isArray(value.data),
-      "Unexpected Swiggy cart format.",
-    );
-    value = value.data;
+    layers.push(node);
+    for (const key of WRAPPER_KEYS) {
+      const child = node[key];
+      if (child && typeof child === "object" && !Array.isArray(child))
+        queue.push([child, depth + 1]);
+    }
   }
-  check(layers.length && value.data == null, "Unexpected Swiggy cart format.");
+  check(layers.length, "Unexpected Swiggy cart format.");
+  const score = (node: any) =>
+    CART_SIGNALS.filter((k) => node[k] !== undefined && node[k] !== null)
+      .length;
+  let cartNode: any;
+  let best = 0;
+  for (const layer of layers) {
+    const s = score(layer);
+    if (s > best) {
+      best = s;
+      cartNode = layer;
+    }
+  }
   const ids = layers
-    .flatMap((x) => [x.addressId, x.address_id, x.paymentOptions?.addressId])
+    .flatMap((x) => [
+      x.addressId,
+      x.address_id,
+      x.deliveryAddressId,
+      x.delivery_address_id,
+      x.paymentOptions?.addressId,
+      x.payment_options?.addressId,
+    ])
     .filter((x) => x != null && x !== "");
   check(
     ids.every(
@@ -242,36 +324,70 @@ export function foodCart(raw: any) {
     "Swiggy returned conflicting addresses. Check your delivery address.",
   );
   const details = Object.assign({}, ...layers);
-  const payload = { ...value };
-  for (const field of [
-    "message",
-    "statusMessage",
-    "result",
-    "item_count",
-    "itemCount",
-    "items",
-    "pricing",
-    "offers",
-    "restaurant",
-    "cart_id",
-    "isEmpty",
-    "is_empty",
-    "cartItems",
-    "cart_items",
-    "lineItems",
-    "total_items",
-    "status",
-    "code",
-    "modifier_issue",
-  ]) {
+  const payload: any = { ...(cartNode ?? {}) };
+  for (const field of CART_KEYS) {
     if (payload[field] === undefined && details[field] !== undefined)
       payload[field] = details[field];
   }
+  const shape = layers.map(
+    (layer) =>
+      Object.keys(layer)
+        .slice(0, 30)
+        .map((k) => {
+          const v = layer[k];
+          return (
+            k +
+            ":" +
+            (v === null
+              ? "null"
+              : Array.isArray(v)
+                ? "array"
+                : typeof v === "object"
+                  ? "object"
+                  : typeof v)
+          );
+        })
+        .join(","),
+  );
+  // A successful cart response may omit all cart fields when the cart is empty
+  // (for example, only addressId is returned). Accept that only when no item
+  // data exists anywhere and no unknown fields suggest an unparsed payload.
+  const hasSignal = layers.some((layer) =>
+    CART_SIGNALS.some((k) => layer[k] !== undefined && layer[k] !== null),
+  );
+  const hasMarker =
+    ids.length > 0 ||
+    layers.some(
+      (layer) =>
+        layer.cart_id != null ||
+        emptyMessage(layer.message) ||
+        emptyMessage(layer.result) ||
+        emptyMessage(layer.content),
+    );
+  const unknownField = layers.some((layer) =>
+    Object.keys(layer).some(
+      (k) =>
+        !CART_KEYS.includes(k) &&
+        !META_KEYS.includes(k) &&
+        !WRAPPER_KEYS.includes(k) &&
+        layer[k] !== undefined &&
+        layer[k] !== null,
+    ),
+  );
+  const emptyCandidate =
+    raw?.emptyCandidate === true ||
+    (!hasSignal && hasMarker && !unknownField);
   return {
     data: payload,
     addressId: ids.length ? String(ids[0]) : undefined,
-    availablePaymentMethods: details.availablePaymentMethods,
-    paymentOptions: details.paymentOptions,
+    availablePaymentMethods:
+      details.availablePaymentMethods ??
+      details.available_payment_methods ??
+      details.payment_options?.allMethods ??
+      details.allMethods,
+    paymentOptions: details.paymentOptions ?? details.payment_options,
+    emptyCandidate,
+    shape: raw?.shape ?? shape,
   };
 }
 export function unwrap(r: any, name?: string) {
@@ -317,8 +433,23 @@ const READ_TOOLS = new Set([
   "get_food_delivery_status",
   "track_food_order",
 ]);
+// One initialize handshake per signed-in user token, not per API request.
+const initialized = ((globalThis as any).campusMcpSessions ??=
+  new Map<string, number>()) as Map<string, number>;
+function tokenKey(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+function rememberSession(token: string) {
+  const now = Date.now();
+  if (initialized.size > 1000) {
+    for (const [key, at] of initialized)
+      if (now - at > 24 * 60 * 60 * 1000) initialized.delete(key);
+  }
+  initialized.set(tokenKey(token), now);
+  if (initialized.size > 1000) initialized.delete(initialized.keys().next().value!);
+}
 export function session(token?: string) {
-  let ready = false,
+  let ready = !!token && initialized.has(tokenKey(token)),
     id = 0;
   async function rpc(
     method: string,
@@ -334,11 +465,46 @@ export function session(token?: string) {
       timeoutMs,
     );
     if (notify) return;
+    if (response?.error) {
+      const code = Number(response.error.code),
+        message = String(response.error.message || "").slice(0, 200);
+      const retryHeader = Number(
+        response.error.data?.retryAfter ?? response.error.data?.retry_after,
+      );
+      const retryAfterMs =
+        Number.isFinite(retryHeader) && retryHeader > 0
+          ? Math.min(retryHeader * 1000, 15000)
+          : 0;
+      if (code === -32001)
+        throw new ProviderError(
+          "Reconnect Swiggy to continue.",
+          "SWIGGY_RECONNECT_REQUIRED",
+        );
+      if (
+        code === -32000 &&
+        /too many|rate.?limit|busy|try (again )?later/i.test(message)
+      )
+        throw new ProviderError(
+          "Swiggy is busy. Wait a minute and try again.",
+          "PROVIDER_RATE_LIMITED",
+          true,
+          retryAfterMs,
+        );
+      if (code === -32603 || /timeout/i.test(message))
+        throw new ProviderError(
+          code === -32603
+            ? "Swiggy could not complete this request. Check your connection and try again."
+            : "Swiggy did not respond in time. Try again.",
+          code === -32603 ? "PROVIDER_UNAVAILABLE" : "PROVIDER_TIMEOUT",
+          true,
+        );
+      throw new Issue(
+        String(message || "Swiggy tool unavailable. Reconnect and try again."),
+      );
+    }
     check(
-      response?.result && !response.error,
-      String(
-        response?.error?.message || "Swiggy tool unavailable. Reconnect and try again.",
-      ).slice(0, 200),
+      response?.result,
+      "Swiggy tool unavailable. Reconnect and try again.",
     );
     return response.result;
   }
@@ -351,6 +517,7 @@ export function session(token?: string) {
       });
       await rpc("notifications/initialized", {}, true);
       ready = true;
+      if (token) rememberSession(token);
     }
     const timeoutMs = name === "place_food_order" ? 25000 : 15000;
     for (let attempt = 0; ; attempt++) {
@@ -366,6 +533,15 @@ export function session(token?: string) {
           e.transient &&
           attempt < 2
         ) {
+          if (e.code === "PROVIDER_RATE_LIMITED") {
+            // Do not hammer a gateway cap. Retry once only when the provider
+            // gives a short Retry-After; otherwise show the busy message now.
+            if (!e.retryAfterMs || e.retryAfterMs > 8000 || attempt > 0) throw e;
+            await new Promise((resolve) =>
+              setTimeout(resolve, e.retryAfterMs + Math.random() * 250),
+            );
+            continue;
+          }
           const wait = Math.min(
             (e.retryAfterMs || 400 * 2 ** attempt) + Math.random() * 250,
             10000,
