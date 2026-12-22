@@ -177,6 +177,15 @@ export default function Home() {
       active = false;
     };
   }, [sheet, connected, address, user?.user.id]);
+  const [choice, chooseAddress] = useState<Address>();
+  function editAddress() {
+    void task(async () => {
+      const options = await api("addresses");
+      A(options);
+      chooseAddress(undefined);
+      S("Delivery address");
+    });
+  }
   const [conflict, setConflict] = useState("");
   const version = useRef(0);
   useEffect(() => {
@@ -1099,6 +1108,17 @@ export default function Home() {
               </small>
               <h1>{room.kitchen}</h1>
               <p>{room.host ? room.address : "The host handles delivery."}</p>
+              {room.host &&
+                connected &&
+                ["open", "review"].includes(room.phase) && (
+                  <button
+                    className="text"
+                    disabled={busy}
+                    onClick={editAddress}
+                  >
+                    Change delivery address
+                  </button>
+                )}
             </div>
             <div className="actions">
               <b className="timer">
@@ -1697,9 +1717,71 @@ export default function Home() {
               </button>
             </>
           )}
+          {sheet === "Delivery address" && room?.host && (
+            <>
+              <p>
+                Select a saved Swiggy address for{" "}
+                <strong>{room.kitchen}</strong>. Your items and group stay
+                together. You’ll need to review a fresh bill.
+              </p>
+              {room.pin && (
+                <p>
+                  The meetup pin stays the same. Choose the matching delivery
+                  gate.
+                </p>
+              )}
+              {addresses.map((a) => (
+                <button
+                  className="recent"
+                  key={a.id}
+                  aria-pressed={choice?.id === a.id}
+                  onClick={() => chooseAddress(a)}
+                >
+                  <span>
+                    {a.tag && <small>{a.tag}</small>}
+                    {a.address}
+                  </span>
+                  {choice?.id === a.id && <CheckCircle2 />}
+                </button>
+              ))}
+              {!addresses.length && (
+                <p>Add an address in Swiggy, then refresh.</p>
+              )}
+              <button className="text" disabled={busy} onClick={editAddress}>
+                Refresh saved addresses
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !choice}
+                onClick={() =>
+                  task(async () => {
+                    if (!choice) return;
+                    const r = await api("delivery", {
+                      addressId: choice.id,
+                      addressLine: choice.address,
+                      confirm: true,
+                    });
+                    V(r);
+                    D(choice.id);
+                    sessionStorage.setItem("address-" + uid, choice.id);
+                    setConflict("");
+                    S(r.lines.length ? "Review cart" : "");
+                  })
+                }
+              >
+                Confirm delivery address
+              </button>
+            </>
+          )}
           {sheet === "Check Swiggy cart" && room && (
             <>
               <h3>{room.kitchen}</h3>
+              <p>
+                Deliver to <strong>{room.address}</strong>
+              </p>
+              <button className="text" disabled={busy} onClick={editAddress}>
+                Change delivery address
+              </button>
               {room.lines.map((l) => (
                 <small key={l.user + l.id}>
                   {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
@@ -1733,8 +1815,9 @@ export default function Home() {
             <>
               <p>
                 This permanently clears the current Swiggy Food cart and syncs
-                the items from {room?.kitchen}. Only continue if you’re willing
-                to lose the previous items.
+                the items from {room?.kitchen} for{" "}
+                <strong>{room?.address}</strong>. Only continue if you’re
+                willing to lose the previous items.
               </p>
               <button
                 disabled={busy}
@@ -1766,11 +1849,12 @@ export default function Home() {
               <p>
                 Deliver to <strong>{room?.address}</strong>
               </p>
+              <button className="text" disabled={busy} onClick={editAddress}>
+                Change delivery address
+              </button>
               <p>
-                We’ll check your Swiggy cart before locking edits. Sync adds
-                your items to an empty cart and gets the live bill. It won’t
-                replace a different cart or place an order. Unlocking here won’t
-                clear Swiggy.
+                Sync checks the saved address and gets a live bill. You’ll
+                confirm separately before replacing items or placing an order.
               </p>
               <button
                 disabled={busy}

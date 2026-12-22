@@ -13,6 +13,9 @@ test(
     });
     for (const ambiguous of [true, false]) {
       let preflight: any = { data: { item_count: 1 } },
+        paymentId = "a",
+        savedLine = "gate",
+        quoteId = "a",
         clears = 0,
         syncs = 0,
         writes = 0,
@@ -21,7 +24,12 @@ test(
       async function call(name: string, args?: any): Promise<any> {
         switch (name) {
           case "get_addresses":
-            return { addresses: [{ id: "a", addressLine: "gate" }] };
+            return {
+              addresses: [
+                { id: "a", addressLine: savedLine },
+                { id: "b", addressLine: "other gate" },
+              ],
+            };
           case "get_restaurant_menu":
             return {
               restaurant: { id: "k", name: "kitchen" },
@@ -33,20 +41,21 @@ test(
             clears++;
             return { success: true };
           case "update_food_cart":
+            assert.equal(args.addressId, "a");
             assert.equal(args.cartItems[0].quantity, 2);
             syncs++;
             hasCart = true;
             return {};
           case "get_payment_options":
             return {
-              addressId: "a",
+              addressId: paymentId,
               cod: { available: true, id: "Cash" },
               allMethods: [],
             };
           case "get_food_cart":
             if (!hasCart) return preflight;
             return {
-              addressId: ambiguous ? "a" : undefined,
+              addressId: ambiguous ? quoteId : undefined,
               availablePaymentMethods: ["Cash"],
               data: hasCart
                 ? {
@@ -146,8 +155,14 @@ test(
           /host/,
         );
 
-        preflight = { addressId: "other", data: { items: [] } };
-        await assert.rejects(review(), /different delivery address/);
+        preflight = {
+          addressId: "other",
+          data: { items: [{ name: "previous" }] },
+        };
+        await assert.rejects(review(), /another address/);
+        savedLine = "new gate";
+        await assert.rejects(review(), /details changed/);
+        savedLine = "  GATE  ";
         preflight = { data: { items: [{ name: "unrelated" }] } };
         await assert.rejects(review(), /differs/);
         await assert.rejects(reset(), /changed/);
@@ -156,7 +171,7 @@ test(
         assert.equal((await host("room", { id })).phase, "open");
         preflight = ambiguous
           ? { data: { item_count: 1 } }
-          : { data: { items: [], item_count: 0 } };
+          : { addressId: "previous", data: { items: [], item_count: 0 } };
         r = ambiguous ? await reset() : await review();
         assert.equal(clears, ambiguous ? 1 : 0);
         r = await review();
@@ -164,10 +179,45 @@ test(
         assert.deepEqual(r.bill.shares, { a: 2501, b: 2500 });
         const place = () =>
           host("place", { id, revision: r.revision, confirm: true });
+        paymentId = "other";
+        await assert.rejects(place(), /payment options/);
+        paymentId = "a";
+        if (ambiguous) {
+          quoteId = "other";
+          await assert.rejects(place(), /bill for a different address/);
+          quoteId = "a";
+        }
         total++;
         await assert.rejects(place());
         assert.equal(writes, 0);
         total--;
+        const change = {
+          id,
+          revision: r.revision,
+          addressId: "b",
+          addressLine: "other gate",
+          confirm: true,
+        };
+        await assert.rejects(
+          run("b", { ...change, op: "delivery" }, call),
+          /host/,
+        );
+        await assert.rejects(
+          host("delivery", { ...change, addressLine: "edited" }),
+          /changed/,
+        );
+        const changed = await host("delivery", change);
+        assert.equal(changed.bill, undefined);
+        assert.deepEqual(changed.lines, r.lines);
+        assert.equal(changed.address, "other gate");
+        await assert.rejects(place());
+        r = await host("delivery", {
+          ...change,
+          addressId: "a",
+          addressLine: savedLine,
+          revision: changed.revision,
+        });
+        r = await review();
         await Promise.allSettled([place(), place()]);
         assert.equal(writes, 1);
         assert.equal(

@@ -60,3 +60,8 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Search 54 KIIT directory records, including parent-block lookup, and render the local OSM campus layer with day/night styling.
 - [x] Production build, seven model and PostgreSQL tests, auth and student browser suites at 390 and 1280 px passed. Browser tests use intercepted provider calls and stop at purchase confirmation.
 - [ ] Confirm the account-specific response with the host. No live cart was cleared or purchased in testing.
+
+## Delivery address recovery
+- [x] Verify the saved destination before sync, allow a verified empty cart to switch address, and require replacement consent for other carts. Keep the final bill and payment address checks.
+- [x] Add host-only address reselection to existing rooms, preserve items and invalidate old bills. Production build, seven tests and Chromium flows at 390 and 1280 px passed with simulated MCP responses.
+- [ ] Verify against the host's live Swiggy session. No external cart mutation or order was performed during testing.

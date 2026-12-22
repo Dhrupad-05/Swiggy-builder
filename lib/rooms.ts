@@ -29,6 +29,14 @@ function matches(s: State, b: any) {
 }
 const id = z.string().trim().min(1).max(160);
 const name = z.string().trim().min(1).max(38);
+function addressLine(value: string) {
+  return value
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/\s*,\s*/g, ",")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 const conflict = "Your group updated the cart. Refresh before trying again.";
 function view(row: CampusRoom, u: string) {
   const { addressId, address, order, ...s } = row.state as unknown as State,
@@ -54,7 +62,10 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       if (!a.pagination?.hasMore) break;
     }
     return rows.map((d: any) => ({
-      id: d.id,
+      id:
+        typeof d.id === "number" && Number.isSafeInteger(d.id)
+          ? String(d.id)
+          : d.id,
       address: d.addressLine,
       tag: d.addressTag || d.addressCategory,
     }));
@@ -310,22 +321,53 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   const { addressId, restaurant: restaurantId, kitchen: restaurantName } = s;
   const cart = async () =>
     foodCart(await call("get_food_cart", { addressId, restaurantName }));
-  const differentAddress =
-    "Your Swiggy cart uses a different delivery address. Check your saved address and start a new room if it changed.";
   async function checkSavedAddress() {
     const current = (await addresses()).find((a: any) => a.id === addressId);
-    check(current?.address === s.address, differentAddress);
+    check(
+      current?.address,
+      "This room’s saved address is no longer in your Swiggy account. Choose a delivery address again.",
+    );
+    check(
+      addressLine(current.address) === addressLine(s.address),
+      "The saved delivery details changed. Choose the updated address to confirm it.",
+    );
+  }
+  if (op === "delivery") {
+    check(
+      ["open", "review"].includes(s.phase) && b.confirm === true,
+      "This order can’t change delivery address.",
+    );
+    const selected = id.parse(b.addressId);
+    const next = (await addresses()).find((a: any) => a.id === selected);
+    check(
+      next?.address && next.address === b.addressLine,
+      "Saved address changed. Refresh the address list before confirming.",
+    );
+    const menu = await call("get_restaurant_menu", {
+      addressId: selected,
+      restaurantId,
+      page: 1,
+      pageSize: 8,
+    });
+    check(
+      menu.restaurant?.id === restaurantId && menu.restaurant.isOpen !== false,
+      "This restaurant is unavailable at the selected address.",
+    );
+    s.addressId = selected;
+    s.address = next.address;
+    delete s.bill;
+    return commit();
   }
   async function confirmAddress(current: ReturnType<typeof foodCart>) {
     check(
       !current.addressId || current.addressId === addressId,
-      differentAddress,
+      "Swiggy returned a bill for a different address. Nothing was ordered. Check the address and sync again.",
     );
     const payments = await call("get_payment_options", { addressId });
     const paymentAddress = payments.addressId ?? payments.address_id;
     check(
       paymentAddress == null || String(paymentAddress) === addressId,
-      differentAddress,
+      "Swiggy payment options refer to a different address. Nothing was ordered. Refresh the bill before paying.",
     );
     check(
       current.addressId || String(paymentAddress) === addressId,
@@ -376,6 +418,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   }
   if (op === "review" && ["open", "review"].includes(s.phase)) {
     check(cartItems.length && b.confirm === true, "Confirm cart sync first.");
+    await checkSavedAddress();
     const before = await cart();
     const status = cartState(before.data);
     const key = fingerprint(row.id, row.revision, u, before);
@@ -385,11 +428,16 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
         b.fingerprint === key,
         "This cart changed. Check it again before clearing anything.",
       );
-    check(
-      !before.addressId || before.addressId === addressId,
-      differentAddress,
-    );
-    if (status === "populated") {
+    // Empty carts can retain the previous delivery address. Bind the first
+    // update to the verified room address, then require a fresh matching quote.
+    const different = before.addressId && before.addressId !== addressId;
+    if (different && status !== "empty" && !replace) {
+      throw new CartConflict(
+        "The existing Swiggy cart points to another address. Keep it or explicitly replace it for the room’s delivery address.",
+        key,
+      );
+    }
+    if (status === "populated" && !different) {
       try {
         s.bill = await confirmAddress(before);
         s.phase = "review";
@@ -412,7 +460,6 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
         "Swiggy didn’t report whether your cart is empty. Check it in Swiggy before choosing to replace it.",
         key,
       );
-    await checkSavedAddress();
     s.phase = "review";
     delete s.bill;
     await commit();

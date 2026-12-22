@@ -61,6 +61,9 @@ with sync_playwright() as pw:
         page.get_by_text('Open cart',exact=True).click()
         page.get_by_text('ADD',exact=True).click()
         page.get_by_text('Review on Swiggy').click()
+        page.get_by_role('dialog').get_by_text('Change delivery address').click()
+        page.get_by_role('dialog').get_by_text('Test gate',exact=True).click()
+        page.get_by_text('Confirm delivery address').click()
         page.get_by_text('Sync and review').click()
         if width==390:
             page.get_by_text('Replace existing items…').click()
