@@ -35,3 +35,10 @@ Baseline 51abbac. Static catalogue and hostel validation, fixed coordinates, det
 - [x] M17 Clean npm ci, 32 Node checks, guest and account journeys at 1280 and 390 px, updated documentation and release review
 
 The local status route returned 200. Both provider connections redirected to Swiggy with HTTP 302. Authenticated reads and campus validation remain external. The production-only npm audit reported zero known vulnerabilities. Source-listed numbered campus pins are not verified service areas. See docs/LIMITATIONS.md before a demonstration.
+
+## Next.js hostel carts · 22 December 2026
+- [x] Reproduce old catalogue path and inspect Python read-only MCP. Baseline Python tests lacked h3.
+- [x] Replace runtime with Supabase Auth, Prisma, Food MCP, timed carts and COD review. Legacy documentation moved to legacy-docs.
+- [x] npm ci, npm run build, npm audit (0 findings), npm run migrate on disposable PostgreSQL, TEST_ROOMS=1 npm test (4 passed).
+- [x] npm run test:ui and npm run test:student at 390 and 1280 px with browser fixtures. Live Supabase password sign-in, Next authenticated list against disposable PostgreSQL and OAuth authorization URL returned HTTP 200. Temporary account removed.
+- [ ] Apply hosted migration. Hosted database endpoints were unreachable from the test environment. Complete account holder OTP, inspect real menu and bill, and verify recovery email delivery. No live purchase tested.

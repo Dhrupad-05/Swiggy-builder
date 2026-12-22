@@ -1,20 +1,39 @@
 {
-  "name": "campus-table",
-  "private": true,
-  "type": "module",
+  "name": "swiggy-campus",
+  "version": "1.0.0",
   "scripts": {
-    "start": "python server.py",
-    "test": "python -m unittest discover -s tests -p \"test_*.py\" && node --test tests/*.test.js",
-    "test:ui": "node tests/ui.js",
-    "test:student": "node tests/student.js"
+    "dev": "next dev",
+    "build": "prisma generate && next build --webpack",
+    "start": "next start",
+    "postinstall": "prisma generate",
+    "migrate": "node --env-file=.env.local node_modules/prisma/build/index.js migrate deploy",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:ui": "python tests/ui.py",
+    "test:student": "python tests/student.py"
   },
   "dependencies": {
-    "leaflet": "^1.9.4",
-    "h3-js": "^4.5.0"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "lucide-react": "^1.95.0",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
+  "private": true,
   "devDependencies": {
-    "playwright-core": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "prettier": "^3.10.3",
-    "sharp": "^0.35.6"
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
   }
 }

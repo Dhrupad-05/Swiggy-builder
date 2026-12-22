@@ -1,0 +1,42 @@
+"""Simulate external HTTP boundaries in Chromium only. No real accounts or orders."""
+import os,json,time
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox'])
+    for width in [390,1280]:
+        page=browser.new_page(viewport={'width':width,'height':844})
+        page.set_default_timeout(6000)
+        user={'id':'test-user','email':'student@example.invalid','aud':'authenticated','app_metadata':{},'user_metadata':{}}
+        session={'access_token':'test-access','token_type':'bearer','expires_in':3600,'expires_at':int(time.time())+3600,'refresh_token':'mock','user':user}
+        page.route('**/auth/v1/**',lambda route:route.fulfill(json=session if 'token?' in route.request.url else user))
+        room=dict(id='r',host=True,invite='a'*20,kitchen='Test kitchen',label='Test wing',phase='open',revision=1,closes='2099-01-01T00:00:00Z',people={'test-user':'Host'},menu=[dict(id='d',name='Test dish',available=True,price=2000,veg=True)],lines=[],limit=0,address='Test gate')
+        def handle(route):
+            data=route.request.post_data_json
+            op=data['op']
+            if op=='change': room['lines']=[dict(id='d',user='test-user',qty=1)]
+            if op=='review':
+                room.update(phase='review',bill=dict(total=2500,delivery=500,base=2000,other=0,cash=True,methods=['Cash'],shares={'test-user':2500}))
+            assert op!='place'
+            result={'status':{'connected':True},'list':[],'addresses':[{'address':'Test gate','id':'a'}],'search':{'results':[{'name':'Test kitchen','id':'k'}],'next':None}}.get(op,room)
+            route.fulfill(json=result)
+        page.route('**/api/campus',handle)
+        page.goto(os.getenv("BASE_URL","http://localhost:3000"))
+        page.get_by_label('Email address').fill(user['email'])
+        page.locator('input[type=password]').fill('test-password')
+        page.get_by_role('button',name='Sign in',exact=True).click()
+        page.get_by_label('Search restaurants').fill('meal')
+        page.get_by_role('button',name='Search',exact=True).click()
+        page.get_by_text('Test kitchen').click()
+        page.get_by_label('Hostel or pickup point').fill('Test wing')
+        page.get_by_text('Open cart').click()
+        page.get_by_text('ADD',exact=True).click()
+        page.get_by_text('Review on Swiggy').click()
+        page.get_by_text('Sync and review').click()
+        page.get_by_text('Place order · ₹25').click()
+        expect(page.get_by_text('Confirm COD · ₹25')).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.keyboard.press('Escape')
+        expect(page.get_by_role('dialog')).to_have_count(0)
+        print(width,'student flow passed')
+        page.close()
+    browser.close()
