@@ -55,6 +55,7 @@ export type Room = Omit<State, "addressId"> & {
   invite?: string;
   revision: number;
   host: boolean;
+  reviewOnly?: boolean;
   closes: string;
 };
 export const money = (p: number) =>
@@ -169,7 +170,8 @@ export function price(s: State, response: any): Bill {
     }
   } else {
     const opt = options.find(
-      (o) => o && o.enabled !== false && (isCash(o.id) || isCash(o.displayName)),
+      (o) =>
+        o && o.enabled !== false && (isCash(o.id) || isCash(o.displayName)),
     );
     if (opt && typeof opt.id === "string" && opt.id.trim()) {
       paymentMethod = opt.id;

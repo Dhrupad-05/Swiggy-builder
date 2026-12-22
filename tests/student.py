@@ -16,14 +16,26 @@ with sync_playwright() as pw:
         auth_routes(page)
         room = dict(id='r', host=True, invite='a' * 20, kitchen='Test kitchen', label='Test wing', phase='open', revision=1, closes='2099-01-01T00:00:00Z', people={'test-user': 'Host'}, menu=[dict(id='d', name='Test dish', available=True, price=2000, veg=True)], lines=[], limit=0, address='Test gate')
 
+        menus = []
         def handle(route):
             data = route.request.post_data_json
             op = data['op']
+            if op == 'campus':
+                action = data['action']
+                if action == 'menu':
+                    menus.append(dict(key='menu', menu=data['menu'], mine=True, shared=False))
+                route.fulfill(json={'menu':{},'meals':dict(menus=menus,reviewer=False),'density':[], 'slots':dict(slots=[],reviewer=False),'visits':[],'events':[]}[action])
+                return
             if op == 'create':
                 assert data['mode'] == ('solo' if width == 1280 else 'hostel')
-                room.update(mode=data['mode'], pin=data.get('pin'))
+                room.update(mode=data['mode'], pin=data.get('pin'),reviewOnly=width==390)
             if op == 'change':
                 room['lines'] = [dict(id='d', user='test-user', qty=1)]
+            if op == 'verify':
+                route.fulfill(json={'verified':True,'total':2500})
+                return
+            if op == 'track':
+                room.update(tracking=dict(status='On the way',eta='12 min',updated=int(time.time()*1000),next=int(time.time()*1000)+60000,done=False))
             if op == 'review' and width == 390 and not data.get('replace'):
                 route.fulfill(status=409, json={'error': 'Unknown cart', 'cartConflict': 'test', 'preview': {'address': 'Old gate', 'items': ['2 × Previous dish']}})
                 return
@@ -47,6 +59,23 @@ with sync_playwright() as pw:
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         if os.getenv('CAPTURE'):
             page.screenshot(path=f'/tmp/home{width}.png')
+        tools=page.get_by_role('navigation',name='Campus tools')
+        tools.get_by_text('Mess+',exact=True).click()
+        page.locator('.tool-body').get_by_label('Hostel block',exact=True).fill('QC 1')
+        page.get_by_text('Use block',exact=True).click()
+        page.get_by_text('Add or scan a menu').click()
+        page.get_by_label('Review dishes').fill('Rice and dal')
+        page.get_by_text('Save meal',exact=True).click()
+        expect(page.locator('.tool-body p',has_text='Rice and dal')).to_be_visible()
+        page.get_by_text('Map participation',exact=True).click()
+        expect(page.get_by_text('No mapped areas',exact=False)).to_be_visible()
+        for title in ['GateSync','BudgetLock','Catering','Dineout']:
+            tools.get_by_text(title,exact=True).click()
+            expect(page.locator('.tool-body h2')).to_have_text(title)
+            if title=='GateSync':
+                expect(page.get_by_text('No reviewed slots',exact=False)).to_be_visible()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),title
+        page.get_by_label('Close campus tools').click()
         page.get_by_label('My orders').click()
         expect(page.get_by_text('No Swiggy orders returned.')).to_be_visible()
         page.keyboard.press('Escape')
@@ -82,11 +111,19 @@ with sync_playwright() as pw:
             expect(page.get_by_role('dialog').get_by_text('Test gate', exact=True)).to_be_visible()
             page.get_by_text('Replace existing items…').click()
             page.get_by_text('Clear and sync').click()
-        page.get_by_text('Place order · ₹25').click()
-        expect(page.get_by_text('Confirm COD · ₹25')).to_be_visible()
+        page.get_by_text('Review payment · ₹25' if width == 390 else 'Place order · ₹25').click()
+        expect(page.get_by_text('Confirm COD · ₹25')).to_have_count(0 if width==390 else 1)
+        page.get_by_text('Verify COD without ordering').click()
+        expect(page.get_by_text('No order was submitted',exact=False)).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.keyboard.press('Escape')
         expect(page.get_by_role('dialog')).to_have_count(0)
+        if width==390:
+            room.update(phase='placed',order='test-only',revision=3)
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(page.get_by_text('Meetup map',exact=True)).to_be_visible(timeout=11000)
+            expect(page.get_by_text('12 min',exact=True)).to_be_visible()
+            expect(page.get_by_label('Pickup map')).to_be_visible()
         print(width, 'student flow passed')
         page.close()
 

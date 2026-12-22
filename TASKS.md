@@ -92,3 +92,14 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Require consent for unreadable carts and verify the cart address separately from payment options.
 - [x] Run production build, 18 tests on local Postgres, and browser recovery tests with simulated provider responses.
 - [ ] Verify the gateway wait time and final cart readback in a live signed-in Swiggy session.
+
+## Checkout verification without purchase
+- [x] Separate provider delays, estimated waits and local limits. Include the tool and source in diagnostics.
+- [x] Add a server purchase guard, independent bill recheck, and a labeled meetup map for hostel deliveries.
+- [ ] Live COD eligibility remains unverified. The authorization session failed before sign-in. No real purchase or payment was attempted.
+
+## Restore campus tools from 7f32746
+- [x] Connect Mess+, GateSync, BudgetLock, event quotes and Dineout to real inputs.
+- [x] Exercise isolated Postgres, review-only checkout, browser flows, OCR and live provider reachability.
+
+- [ ] Verify live Swiggy reads and COD preflight after gateway access recovers. Two read-only address requests returned HTTP 429. No purchase attempted.

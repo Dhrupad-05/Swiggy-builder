@@ -27,6 +27,7 @@ import { Moon, Sun, MapPinned, ChevronDown, Truck } from "lucide-react";
 import PickupMap from "./map";
 import type { Pin } from "../lib/location";
 import Bowl from "./art";
+import Campus, { CartBudget } from "./campus";
 const supa = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
@@ -100,6 +101,7 @@ function Photo({ src }: { src?: string }) {
   );
 }
 type Kitchen = {
+  selected?: { id: string; name: string; budget: number };
   offer?: string;
   id: string;
   name: string;
@@ -233,11 +235,31 @@ export default function Home() {
     </button>
   );
   const uid = user?.user.id || "";
+  const [limitInfo, describeLimit] = useState<{
+    estimated?: boolean;
+    tool?: string;
+    source?: string;
+  }>({});
   const [pauseUntil, pause] = useState(0);
   const remaining = Math.max(0, Math.ceil((pauseUntil - now) / 1000));
   const cooldownKey = "swiggy-pause-" + uid;
   useEffect(() => {
-    pause(Number(sessionStorage.getItem(cooldownKey)) || 0);
+    const until = Number(sessionStorage.getItem(cooldownKey)) || 0;
+    pause(until);
+    describeLimit({});
+    if (until > Date.now()) {
+      try {
+        const info = JSON.parse(
+          sessionStorage.getItem(cooldownKey + "-info") || "{}",
+        );
+        if (info && typeof info.tool === "string")
+          describeLimit({
+            estimated: info.estimated === true,
+            tool: info.tool,
+            source: info.source,
+          });
+      } catch {}
+    }
   }, [cooldownKey]);
   useEffect(() => {
     if (error && !sheet)
@@ -310,12 +332,16 @@ export default function Home() {
       [
         "addresses",
         "nearby",
+        "dishes",
+        "coupon",
+        "coupons",
         "search",
         "more",
         "create",
         "delivery",
         "review",
         "place",
+        "verify",
         "reconcile",
         "orders",
         "track",
@@ -328,6 +354,7 @@ export default function Home() {
       method: "POST",
       headers: {
         Authorization: "Bearer " + token,
+        ...(op === "scan" ? { "X-Menu-Scan": "1" } : {}),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -339,12 +366,32 @@ export default function Home() {
     });
     const d = await r.json();
     if (!r.ok) {
+      if (d.code === "PROVIDER_RATE_LIMITED" && op === "campus") {
+        throw Error(
+          "Dineout paused requests. Try again in " +
+            Math.ceil((Number(d.retryAfterMs) || 60000) / 1000) +
+            "s. Food checkout remains separate.",
+        );
+      }
       if (d.code === "PROVIDER_RATE_LIMITED") {
         const end = Math.max(
           Number(sessionStorage.getItem(cooldownKey)) || 0,
           Date.now() + (Number(d.retryAfterMs) || 60000),
         );
         sessionStorage.setItem(cooldownKey, String(end));
+        sessionStorage.setItem(
+          cooldownKey + "-info",
+          JSON.stringify({
+            estimated: d.estimated,
+            tool: d.tool,
+            source: d.source,
+          }),
+        );
+        describeLimit({
+          estimated: d.estimated,
+          tool: d.tool,
+          source: d.source,
+        });
         pause(end);
         throw Error(
           "Swiggy paused requests. When the timer ends, retry manually.",
@@ -550,9 +597,18 @@ export default function Home() {
           return;
         } catch {
           if (active)
-            trackFail("Tracking unavailable. Retrying in one minute.");
+            trackFail("Tracking unavailable. Updates resume after the wait.");
         }
-      if (active) timer = setTimeout(update, 60000);
+      if (active)
+        timer = setTimeout(
+          update,
+          Math.max(
+            60000,
+            (Number(sessionStorage.getItem(cooldownKey)) || 0) -
+              Date.now() +
+              500,
+          ),
+        );
     };
     timer = setTimeout(
       update,
@@ -660,18 +716,38 @@ export default function Home() {
   useEffect(() => {
     if (!remaining && pauseUntil && pauseUntil <= Date.now()) {
       pause(0);
+      if (Number(sessionStorage.getItem(cooldownKey)) <= Date.now()) {
+        sessionStorage.removeItem(cooldownKey);
+        sessionStorage.removeItem(cooldownKey + "-info");
+      }
       if (
         error.startsWith("Swiggy paused requests") ||
         error === "Swiggy requests are paused."
       )
         E("");
     }
-  }, [remaining, pauseUntil, error]);
+  }, [remaining, pauseUntil, error, cooldownKey]);
   const msg =
     remaining > 0 ? (
       <div className="error" role="status">
-        Swiggy paused requests. Try again in {remaining}s. Your Campus
-        selections are saved. Check Swiggy first if a sync was interrupted.
+        <strong>Swiggy paused requests. Try again in {remaining}s.</strong>
+        <small>
+          {limitInfo.estimated === false
+            ? "Swiggy supplied the wait time."
+            : "This is a local wait timer. Swiggy’s reset time is unknown."}
+        </small>
+        {limitInfo.tool && (
+          <small>
+            Request · {limitInfo.tool}{" "}
+            {limitInfo.source === "cooldown" ? "(already paused)" : ""}
+          </small>
+        )}
+        {room && (
+          <small>
+            Your Campus items are saved. If sync stopped, check Swiggy before
+            retrying.
+          </small>
+        )}
       </div>
     ) : error ? (
       <div role="alert" className="error">
@@ -927,6 +1003,27 @@ export default function Home() {
             </div>
             <Bowl />
           </section>
+          <Campus
+            key={uid}
+            uid={uid}
+            api={api}
+            block={hostel}
+            setBlock={setHostel}
+            pin={pin}
+            setPin={setPin}
+            address={address}
+            connected={connected}
+            open={(d, budget) => {
+              choose("solo");
+              J({
+                id: d.restaurant,
+                name: d.kitchen,
+                cuisines: [],
+                selected: { id: d.id, name: d.name, budget },
+              });
+              S("Start a cart");
+            }}
+          />
           <div className="discover">
             <section>
               <h2>What’s on your mind?</h2>
@@ -1412,6 +1509,15 @@ export default function Home() {
                     ))}
                 </div>
               ))}
+              {room.host && ["open", "review"].includes(room.phase) && (
+                <CartBudget
+                  key={room.id + room.revision}
+                  api={api}
+                  room={room}
+                  busy={busy}
+                  action={action}
+                />
+              )}
               {room.limit > 0 && (
                 <p>
                   <Wallet size={16} /> Room budget {money(room.limit)}
@@ -1473,6 +1579,39 @@ export default function Home() {
                       </small>
                     )}
                   </div>
+                  {room.pin && (
+                    <section className="tracking-map">
+                      <h3>Meetup map</h3>
+                      <small>
+                        Your group’s pickup pin. Live rider GPS is available
+                        only if shown in Swiggy.
+                      </small>
+                      <PickupMap key={room.id} initial={room.pin} readonly />
+                    </section>
+                  )}
+                  {room.host && room.address && (
+                    <details>
+                      <summary>Delivery address</summary>
+                      <p>{room.address}</p>
+                      <small>
+                        Opening Google Maps shares this address with Google.
+                        Check the pin against Swiggy.
+                      </small>
+                      <a
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href={
+                          "https://www.google.com/maps/search/?api=1&query=" +
+                          encodeURIComponent(
+                            room.address.replace(/^[^,:]{1,64}:\s*/, ""),
+                          )
+                        }
+                      >
+                        Find destination in Google Maps
+                      </a>
+                    </details>
+                  )}
+                  <small>Open this order in Swiggy for rider tracking.</small>
                 </>
               ) : room.phase === "syncing" ? (
                 <p role="status">
@@ -1556,7 +1695,8 @@ export default function Home() {
                       disabled={busy}
                       onClick={() => S("Confirm order")}
                     >
-                      Place order · {money(bill.total)}
+                      {room.reviewOnly ? "Review payment" : "Place order"} ·{" "}
+                      {money(bill.total)}
                     </button>
                   )}
                   {room.lines.length > 0 && (
@@ -1766,6 +1906,12 @@ export default function Home() {
                     await api("create", {
                       addressId: address,
                       restaurant: kitchen?.id,
+                      focus: kitchen?.selected
+                        ? {
+                            id: kitchen.selected.id,
+                            name: kitchen.selected.name,
+                          }
+                        : undefined,
                       nick,
                       label: kind === "solo" ? "Solo order" : f.get("label"),
                       mode: kind,
@@ -1778,6 +1924,12 @@ export default function Home() {
               }}
             >
               <h3>{kitchen?.name}</h3>
+              {kitchen?.selected && (
+                <p>
+                  Find {kitchen.selected.name} in the menu and confirm the
+                  current price before adding.
+                </p>
+              )}
               <div className="choices">
                 {(["solo", "invite", "hostel"] as const).map((v) => (
                   <button
@@ -1881,7 +2033,13 @@ export default function Home() {
               )}
               <label>
                 Budget in ₹ (optional)
-                <input type="number" name="limit" min={1} max={1000} />
+                <input
+                  type="number"
+                  name="limit"
+                  min={1}
+                  max={1000}
+                  defaultValue={kitchen?.selected?.budget || ""}
+                />
               </label>
               <Submit busy={busy || !address || (kind === "hostel" && !pin)}>
                 Open cart
@@ -2207,17 +2365,49 @@ export default function Home() {
               <p>
                 Deliver to <b>{room.address}</b>
               </p>
-              <p>
-                You will owe the full {money(bill.total)}. This places a real
-                order.
-              </p>
               <button
                 disabled={busy || remaining > 0}
-                className="primary"
-                onClick={() => action("place", { confirm: true })}
+                className={room.reviewOnly ? "primary" : "text"}
+                onClick={() =>
+                  task(async () => {
+                    const proof = await api("verify", { confirm: true });
+                    if (proof.verified && proof.total === bill.total)
+                      S("Checkout verified");
+                    else throw Error("The bill changed. Review it again.");
+                  })
+                }
               >
-                {busy ? "Placing order…" : "Confirm COD · " + money(bill.total)}
+                {busy ? "Checking…" : "Verify COD without ordering"}
               </button>
+              {room.reviewOnly ? (
+                <p>Review-only mode is on. This server blocks purchases.</p>
+              ) : (
+                <>
+                  <p>
+                    You will owe the full {money(bill.total)}. This places a
+                    real order.
+                  </p>
+                  <button
+                    disabled={busy || remaining > 0}
+                    className="primary"
+                    onClick={() => action("place", { confirm: true })}
+                  >
+                    {busy
+                      ? "Placing order…"
+                      : "Confirm COD · " + money(bill.total)}
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {sheet === "Checkout verified" && (
+            <>
+              <p>
+                Swiggy returned a matching address, items, total and cash on
+                delivery option at the time of this check.
+              </p>
+              <strong>No order was submitted and no payment was made.</strong>
+              <button onClick={() => S("")}>Back to cart</button>
             </>
           )}
           {msg}

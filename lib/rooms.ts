@@ -9,21 +9,30 @@ import {
   type ConflictKind,
 } from "./cart";
 import { hostelKey, metres } from "./location";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type CampusRoom } from "@prisma/client";
+
+import { type CampusRoom } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Issue, check, price, quantities, type State } from "./model";
 import { ProviderError, dishes, session, foodCart } from "./swiggy";
 import { isDeepStrictEqual } from "node:util";
-const globalDB = globalThis as unknown as { campus?: PrismaClient };
-const db = (globalDB.campus ??= new PrismaClient({
-  adapter: new PrismaPg({
-    connectionString: process.env.DATABASE_URL,
-    max: 4,
-    connectionTimeoutMillis: 8000,
-  }),
-})).campusRoom;
+import { prisma } from "./db";
+const db = prisma.campusRoom;
+function standardDish(d: any) {
+  return (
+    d?.restaurant_id &&
+    d.restaurant_name &&
+    d.menu_item_id &&
+    d.name &&
+    d.inStock === 1 &&
+    Number.isFinite(d.price) &&
+    d.price > 0 &&
+    !d.hasVariants &&
+    !d.variantsV2?.length &&
+    !d.variations?.length &&
+    !d.addons?.some?.((a: any) => a.minAddons > 0)
+  );
+}
 const pinSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
@@ -53,6 +62,7 @@ function view(row: CampusRoom, u: string) {
   return {
     ...s,
     host,
+    reviewOnly: process.env.SWIGGY_REVIEW_ONLY === "true",
     order: host ? order : undefined,
     address: host ? address : "",
     id: row.id,
@@ -88,6 +98,34 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     });
   }
   if (op === "addresses") return addresses();
+  if (op === "dishes") {
+    const query = id.parse(b.query),
+      addressId = id.parse(b.addressId);
+    const r = await call("search_menu", {
+      query,
+      addressId,
+      vegFilter: b.veg ? 1 : 0,
+      offset: z.number().int().nonnegative().default(0).parse(b.offset),
+    });
+    check(
+      Array.isArray(r?.items),
+      "No readable dish results. Try another search.",
+    );
+    return {
+      items: r.items
+        .filter((d: any) => standardDish(d) && (!b.veg || d.isVeg === true))
+        .map((d: any) => ({
+          id: String(d.menu_item_id),
+          restaurant: String(d.restaurant_id),
+          kitchen: String(d.restaurant_name),
+          name: String(d.name),
+          price: Math.round(d.price * 100),
+          veg: d.isVeg === true,
+          image: d.imageUrl,
+        })),
+      next: r.hasMore ? r.nextOffset : null,
+    };
+  }
   if (op === "search" || op === "nearby") {
     const location = b.pin
       ? pinSchema.parse(b.pin)
@@ -224,6 +262,38 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       m?.restaurant?.id === restaurant && m.restaurant.isOpen !== false,
       "This kitchen is unavailable.",
     );
+    const menu = dishes(m);
+    if (b.focus) {
+      const focus = z.object({ id, name: id }).parse(b.focus);
+      if (!menu.some((d) => d.id === focus.id)) {
+        const lookup = await call("search_menu", {
+          addressId,
+          query: focus.name,
+          restaurantIdOfAddedItem: restaurant,
+        });
+        const d = lookup?.items?.find(
+          (x: any) =>
+            String(x.restaurant_id) === restaurant &&
+            String(x.menu_item_id) === focus.id,
+        );
+        check(
+          standardDish(d),
+          "Dish unavailable at this delivery address. Search again.",
+        );
+        menu.unshift({
+          id: focus.id,
+          name: String(d.name),
+          price: Math.round(d.price * 100),
+          section: "Your search",
+          available: true,
+          veg: d.isVeg,
+          image: d.imageUrl,
+        });
+      } else
+        menu.sort(
+          (a, c) => Number(c.id === focus.id) - Number(a.id === focus.id),
+        );
+    }
     if (mode === "hostel")
       check(
         pin && hostelKey(label).length >= 2,
@@ -238,7 +308,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       restaurant,
       kitchen: m.restaurant.name,
       people: { [u]: nick },
-      menu: dishes(m),
+      menu,
       next: m.hasMore ? 2 : null,
       phase: "open",
       lines: [],
@@ -406,6 +476,58 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     return confirmAddress(await cart());
   }
   const cartItems = quantities(s.lines);
+  if (op === "budget") {
+    check(["open", "review"].includes(s.phase), "Budget is locked.");
+    s.limit = z.number().int().nonnegative().max(100000).parse(b.limit);
+    return commit();
+  }
+  if (op === "coupons" || op === "coupon") {
+    check(s.phase === "review" && s.bill, "Review the live cart first.");
+    await checkSavedAddress();
+    const verified = await quote();
+    check(
+      isDeepStrictEqual(JSON.parse(JSON.stringify(verified)), s.bill),
+      "Bill changed. Refresh before checking offers.",
+    );
+    if (op === "coupons") {
+      const offers = await call("fetch_food_coupons", {
+        restaurantId,
+        addressId,
+      });
+      check(Array.isArray(offers?.coupon_sections), "Offers unavailable.");
+      return offers.coupon_sections
+        .flatMap((section: any) =>
+          Array.isArray(section.coupons) ? section.coupons : [],
+        )
+        .filter((c: any) => c.applicable === true && typeof c.id === "string")
+        .map((c: any) => ({
+          code: c.id,
+          title: String(c.title || c.description || ""),
+          terms: Array.isArray(c.terms_and_conditions?.bullet_texts)
+            ? c.terms_and_conditions.bullet_texts.map(String)
+            : [],
+        }));
+    }
+    check(b.confirm === true, "Confirm the coupon first.");
+    const couponCode = id.parse(b.couponCode);
+    s.phase = "syncing";
+    delete s.bill;
+    await commit();
+    try {
+      await call("apply_food_coupon", {
+        couponCode,
+        addressId,
+        ...(verified.cartId ? { cartId: verified.cartId } : {}),
+      });
+      s.bill = await quote();
+      s.phase = "review";
+    } catch (error) {
+      s.phase = "open";
+      await commit();
+      throw error;
+    }
+    return commit();
+  }
   if (op === "settle" && s.phase === "placed" && s.bill) {
     check(
       typeof b.member === "string" &&
@@ -573,14 +695,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
         error instanceof ProviderError &&
         error.code === "PROVIDER_RATE_LIMITED"
       )
-        throw new ProviderError(
-          (cleared || updated
-            ? "Check your Swiggy cart before resuming. "
-            : "") + "Your Campus items are safe. Swiggy paused requests.",
-          error.code,
-          false,
-          error.retryAfterMs,
-        );
+        throw error;
       if (error instanceof CartConflict) throw error;
       if (cleared && !updated)
         throw new Issue(
@@ -719,7 +834,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     return await sync(true);
   }
   check(
-    op === "place" &&
+    (op === "place" || op === "verify") &&
       b.confirm === true &&
       s.phase === "review" &&
       s.bill?.cash,
@@ -729,12 +844,24 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     !s.limit || s.bill.total <= s.limit,
     "This order exceeds your room budget.",
   );
+  check(
+    op !== "place" || process.env.SWIGGY_REVIEW_ONLY !== "true",
+    "Purchase disabled in review-only mode.",
+  );
   await checkSavedAddress();
   const latest = await quote();
   check(
     isDeepStrictEqual(JSON.parse(JSON.stringify(latest)), s.bill),
     "Prices or payment options changed. Refresh the bill.",
   );
+  if (op === "verify") {
+    const fresh = await db.findUnique({
+      where: { id: row.id },
+      select: { revision: true },
+    });
+    check(fresh?.revision === row.revision, conflict);
+    return { verified: true, total: latest.total };
+  }
   // Winning the revision claim is required before the non-idempotent call.
   s.attempt = { id: randomBytes(8).toString("hex"), at: Date.now() };
   s.phase = "sending";

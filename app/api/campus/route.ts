@@ -1,3 +1,5 @@
+import { campus } from "../../../lib/campus";
+import { scan } from "../../../lib/ocr";
 import { CartConflict } from "../../../lib/cart";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -23,17 +25,20 @@ function limited(uid: string, op: string) {
     "delivery",
     "review",
     "place",
+    "verify",
+    "coupon",
+    "coupons",
     "reconcile",
     "change",
   ];
   const sensitive = checkout.includes(op);
-  uid += sensitive ? ":checkout" : ":general";
-  const limit = sensitive ? 40 : 180;
+  uid += op === "scan" ? ":ocr" : sensitive ? ":checkout" : ":general";
+  const limit = op === "scan" ? 6 : sensitive ? 40 : 180;
   const now = Date.now();
   const recent = (windows.get(uid) ?? []).filter((t) => now - t < 60000);
   if (recent.length >= limit) {
     windows.set(uid, recent);
-    return true;
+    return Math.max(1, recent[0] + 60000 - now);
   }
   recent.push(now);
   windows.set(uid, recent);
@@ -41,7 +46,7 @@ function limited(uid: string, op: string) {
     for (const [key, list] of windows)
       if (!list.some((t) => now - t < 60000)) windows.delete(key);
   }
-  return false;
+  return 0;
 }
 function issueCode(message: string) {
   if (/Reconnect Swiggy/i.test(message)) return "SWIGGY_RECONNECT_REQUIRED";
@@ -98,8 +103,10 @@ export async function POST(req: Request) {
         401,
       );
     const uid = user.id;
+    const maxBytes =
+      req.headers.get("x-menu-scan") === "1" ? 3600000 : MAX_BODY;
     const declared = Number(req.headers.get("content-length") || 0);
-    if (declared > MAX_BODY)
+    if (declared > maxBytes)
       return reply(
         { error: "Request is too large.", code: "INVALID_INPUT" },
         413,
@@ -113,7 +120,7 @@ export async function POST(req: Request) {
         400,
       );
     }
-    if (Buffer.byteLength(text, "utf8") > MAX_BODY)
+    if (Buffer.byteLength(text, "utf8") > maxBytes)
       return reply(
         { error: "Request is too large.", code: "INVALID_INPUT" },
         413,
@@ -137,15 +144,24 @@ export async function POST(req: Request) {
         { error: "Check your input and try again.", code: "INVALID_INPUT" },
         400,
       );
+    if (b.op !== "scan" && Buffer.byteLength(text) > MAX_BODY)
+      return reply({ error: "Request too large." }, 413);
     op = b.op.slice(0, 40);
-    if (limited(uid, op))
+    const localWait = limited(uid, op);
+    if (localWait)
       return reply(
         {
-          error: "Too many requests. Wait a moment and try again.",
+          error:
+            "Campus request limit reached. Try again in " +
+            Math.ceil(localWait / 1000) +
+            "s.",
+          retryAfterMs: localWait,
           code: "RATE_LIMITED",
         },
         429,
+        localWait,
       );
+    if (b.op === "scan") return reply(await scan(b.image));
     if (b.op === "connect") return reply(await connect(uid));
     if (b.op === "disconnect") {
       await save("food", {}, 0);
@@ -155,6 +171,8 @@ export async function POST(req: Request) {
     const food = await read("food"),
       token = food?.uid === uid ? food?.token : undefined;
     if (b.op === "status") return reply({ connected: !!token });
+    if (b.op === "campus")
+      return reply(await campus(uid, b, session(token, "dineout")));
     return reply(await run(uid, b, session(token)));
   } catch (e) {
     if (e instanceof CartConflict)
@@ -173,6 +191,9 @@ export async function POST(req: Request) {
       console.warn(
         JSON.stringify({
           event: "provider_error",
+          source: e.source,
+          tool: e.tool,
+          estimated: e.estimated,
           requestId,
           code: e.code,
           retryAfterMs: e.retryAfterMs,
@@ -187,7 +208,14 @@ export async function POST(req: Request) {
               ? 504
               : 502;
       return reply(
-        { error: e.message, code: e.code, retryAfterMs: e.retryAfterMs },
+        {
+          error: e.message,
+          code: e.code,
+          retryAfterMs: e.retryAfterMs,
+          source: e.source,
+          tool: e.tool,
+          estimated: e.estimated,
+        },
         status,
         e.retryAfterMs,
       );
@@ -206,7 +234,7 @@ export async function POST(req: Request) {
         requestId,
         op,
         database,
-        error: String((e as Error)?.message || e).slice(0, 200),
+        error: e instanceof Error ? e.name : "Unknown",
       }),
     );
     return reply(

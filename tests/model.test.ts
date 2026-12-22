@@ -361,11 +361,15 @@ test("gateway pauses persist across requests, respect long Retry-After and isola
     });
   };
   try {
-    for (const token of ["one", "one", "two"]) {
+    for (const [index, token] of ["one", "one", "two"].entries()) {
       await assert.rejects(
         session(token)("get_addresses"),
         (e: any) =>
-          e.code === "PROVIDER_RATE_LIMITED" && e.retryAfterMs > 120000,
+          e.code === "PROVIDER_RATE_LIMITED" &&
+          e.retryAfterMs > 120000 &&
+          e.estimated === false &&
+          e.source === (index === 1 ? "cooldown" : "http") &&
+          e.tool === "initialize",
       );
     }
     assert.equal(n, 2);
@@ -411,6 +415,22 @@ test("parallel searches share a handshake and result, fresh carts never use that
       "get_food_cart",
       "get_food_cart",
     ]);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("generic busy errors do not trigger a fabricated quota pause", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () =>
+    Response.json({
+      error: { code: -32000, message: "Service busy. Try later" },
+    });
+  try {
+    await assert.rejects(
+      session("test-busy")("get_addresses"),
+      (e: any) => e.code === "PROVIDER_UNAVAILABLE" && !e.retryAfterMs,
+    );
   } finally {
     globalThis.fetch = original;
   }

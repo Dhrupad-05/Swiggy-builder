@@ -18,6 +18,9 @@ export type ProviderCode =
   | "PROVIDER_TIMEOUT"
   | "INVALID_RESPONSE";
 export class ProviderError extends Issue {
+  tool?: string;
+  source?: "http" | "rpc" | "tool" | "cooldown";
+  estimated?: boolean;
   constructor(
     message: string,
     readonly code: ProviderCode,
@@ -27,19 +30,22 @@ export class ProviderError extends Issue {
     super(message);
   }
 }
-function rateError(value?: unknown) {
+function rateError(value?: unknown, source: ProviderError["source"] = "tool") {
   const raw = String(value ?? "").trim();
   const ms = /^\d+(?:\.\d+)?$/.test(raw)
     ? Number(raw) * 1000
     : Date.parse(raw) - Date.now();
-  return new ProviderError(
+  const e = new ProviderError(
     "Swiggy is busy. Wait before trying again.",
     "PROVIDER_RATE_LIMITED",
     false,
     Number.isFinite(ms) && ms > 0 ? Math.ceil(ms) : 60000,
   );
+  e.estimated = !(Number.isFinite(ms) && ms > 0);
+  e.source = source;
+  return e;
 }
-function checkLimit(error: any) {
+function checkLimit(error: any, source: ProviderError["source"] = "tool") {
   if (!error) return;
   const message = String(error.message ?? error);
   if (
@@ -53,6 +59,7 @@ function checkLimit(error: any) {
         error.data?.retry_after ??
         error.retryAfter ??
         error.retry_after,
+      source,
     );
 }
 export async function save(name: string, value: object, seconds: number) {
@@ -150,7 +157,8 @@ async function post(
       "Reconnect Swiggy to continue.",
       "SWIGGY_RECONNECT_REQUIRED",
     );
-  if (res.status === 429) throw rateError(res.headers.get("retry-after"));
+  if (res.status === 429)
+    throw rateError(res.headers.get("retry-after"), "http");
   if (!res.ok)
     throw new ProviderError(
       "Swiggy could not complete this request. Check your connection and try again.",
@@ -419,6 +427,7 @@ const READ_TOOLS = new Set([
   "search_restaurants",
   "get_restaurant_menu",
   "search_menu",
+  "search_restaurants_dineout",
   "get_food_cart",
   "get_payment_options",
   "fetch_food_coupons",
@@ -445,15 +454,24 @@ function rememberSession(token: string) {
   if (initialized.size > 1000)
     initialized.delete(initialized.keys().next().value!);
 }
-const cooldowns = new Map<string, number>();
+const cooldowns = new Map<
+  string,
+  { until: number; estimated?: boolean; tool?: string }
+>();
 const starting = new Map<string, Promise<void>>();
 const searches = new Map<string, { until: number; result: Promise<any> }>();
-export function session(token?: string) {
-  const key = tokenKey(token || "");
+export function session(token?: string, channel: "food" | "dineout" = "food") {
+  const identity = channel + ":" + (token || "");
+  const key = tokenKey(identity);
   let id = 0;
   function guard() {
-    const left = (cooldowns.get(key) ?? 0) - Date.now();
-    if (left > 0) throw rateError(left / 1000);
+    const block = cooldowns.get(key);
+    if (block && block.until > Date.now()) {
+      const error = rateError((block.until - Date.now()) / 1000, "cooldown");
+      error.tool = block.tool;
+      error.estimated = block.estimated;
+      throw error;
+    }
     cooldowns.delete(key);
   }
   async function rpc(
@@ -465,24 +483,39 @@ export function session(token?: string) {
     check(token, "Connect your Swiggy account first.");
     guard();
     const response = await post(
-      "/food",
+      "/" + channel,
       { jsonrpc: "2.0", method, params, ...(notify ? {} : { id: ++id }) },
       token,
       timeoutMs,
-    );
+    ).catch((error) => {
+      if (error instanceof ProviderError && method !== "tools/call")
+        error.tool = method;
+      throw error;
+    });
     if (notify) return;
     if (response?.error) {
       const code = Number(response.error.code),
         message = String(response.error.message || "").slice(0, 200);
-      checkLimit(response.error);
+      checkLimit(response.error, "rpc");
       if (code === -32001)
         throw new ProviderError(
           "Reconnect Swiggy to continue.",
           "SWIGGY_RECONNECT_REQUIRED",
         );
-      if (code === -32000 && /busy|too many|try (again )?later/i.test(message))
+      if (
+        code === -32000 &&
+        (response.error.data?.retryAfter ||
+          response.error.data?.retry_after ||
+          /too many requests/i.test(message))
+      )
         throw rateError(
           response.error.data?.retryAfter ?? response.error.data?.retry_after,
+          "rpc",
+        );
+      if (code === -32000 && /busy|try (again )?later/i.test(message))
+        throw new ProviderError(
+          "Swiggy is temporarily unavailable. Try again later.",
+          "PROVIDER_UNAVAILABLE",
         );
       if (code === -32603 || /timeout/i.test(message))
         throw new ProviderError(
@@ -509,7 +542,7 @@ export function session(token?: string) {
       capabilities: {},
     });
     await rpc("notifications/initialized", {}, true);
-    if (token) rememberSession(token);
+    if (token) rememberSession(identity);
   }
   async function execute(name: string, args: object) {
     guard();
@@ -517,9 +550,14 @@ export function session(token?: string) {
       if (!starting.has(key))
         starting.set(
           key,
-          initialize().finally(() => {
-            starting.delete(key);
-          }),
+          initialize()
+            .catch((error) => {
+              if (error instanceof ProviderError) error.tool ??= "initialize";
+              throw error;
+            })
+            .finally(() => {
+              starting.delete(key);
+            }),
         );
       await starting.get(key);
     }
@@ -551,6 +589,13 @@ export function session(token?: string) {
     }
   }
   return async (name: string, args: object = {}) => {
+    if (process.env.SWIGGY_REVIEW_ONLY === "true")
+      check(
+        !["place_food_order", "confirm_order", "cancel_food_order"].includes(
+          name,
+        ),
+        "Purchase disabled in review-only mode.",
+      );
     const cacheKey =
       name === "search_restaurants"
         ? tokenKey(key + JSON.stringify(args))
@@ -573,12 +618,18 @@ export function session(token?: string) {
         error instanceof ProviderError &&
         error.code === "PROVIDER_RATE_LIMITED"
       ) {
-        if (cooldowns.size >= 2000)
-          cooldowns.delete(cooldowns.keys().next().value!);
-        cooldowns.set(
-          key,
-          Math.max(cooldowns.get(key) ?? 0, Date.now() + error.retryAfterMs),
-        );
+        error.tool ??= name;
+        if (error.source !== "cooldown") {
+          if (cooldowns.size >= 2000)
+            cooldowns.delete(cooldowns.keys().next().value!);
+          const until = Date.now() + error.retryAfterMs;
+          if (until > (cooldowns.get(key)?.until ?? 0))
+            cooldowns.set(key, {
+              until,
+              estimated: error.estimated,
+              tool: error.tool,
+            });
+        }
       }
       throw error;
     }

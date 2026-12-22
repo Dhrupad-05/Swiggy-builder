@@ -2,7 +2,7 @@
 
 A Next.js student prototype for solo orders, private groups and nearby hostel carts. Each cart uses one restaurant. The host picks a saved Swiggy delivery address, starts a timed cart and invites friends. Each friend edits only their own items. The host reviews the live bill and can confirm a **real cash-on-delivery order** when Swiggy offers COD.
 
-This branch replaces the simulated Python checkout. The app has no seed restaurants, offline catalogue or fake order confirmations. The old maps, mess OCR, forecasting, simulated gate capacity, catering and Dineout modules are outside this implementation. See commit 7f32746 for the original project. Files under legacy-docs are historical, including their setup and pilot assumptions.
+The five campus workflows from 7f32746 now run alongside the current checkout. Food and Dineout results come from Swiggy. Campus menus, counts, pickup rules and quotes come from authenticated contributors. Empty data stays empty. The bundled KIIT directory and street geometry are sourced reference data. Files under legacy-docs describe the earlier prototype.
 
 ## Local setup
 
@@ -23,6 +23,7 @@ Put the generated value in COOKIE_KEY. Use a different value for each deployment
 | NEXT_PUBLIC_SUPABASE_URL | Project URL, without a trailing slash |
 | NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Public client key from Supabase API settings |
 | APP_ORIGIN | Exact browser origin, normally http://localhost:3000 with no trailing slash |
+| SWIGGY_REVIEW_ONLY | Set to true on the server for checkout testing. When absent or false, the host can submit a real COD order. |
 | COOKIE_KEY | 64 hexadecimal characters, server only |
 
 Only the two NEXT_PUBLIC values belong in the browser. No Supabase secret key is required. Rotate any credentials previously shared. Enable Supabase email/password sign-up and **Confirm email**. Set Authentication → URL Configuration → Site URL to the app origin. Allow the root and `http://localhost:3000/?reset=1` for recovery. Use the equivalent HTTPS URLs on a hosted deployment. Configure SMTP for recipients outside the project's default mail restrictions.
@@ -34,6 +35,25 @@ npm run dev
 ```
 
 Open [localhost](http://localhost:3000). For a production check use `npm run build` then `npm start`. Run `npm run migrate` with both connection strings pointing to the same project. It uses the direct session pooler and the Prisma CLI. On a database provisioned through the Supabase migration named campus_rooms_and_private_signals it compares the installed SQL to both initial migrations. Only an exact match is baselined with Prisma before deploying pending changes. On an empty database it deploys normally. The script can be repeated. CampusRoom has RLS enabled and no direct browser access. CampusSignal contains one timestamp per participant with access restricted to the recipient. Only this signal table is added to Supabase Realtime. On plain PostgreSQL the Supabase-specific policy and publication setup is skipped. The Prisma connection must have owner privileges. There is no SQLite data import. A P1001 error means to check the pooler hostname, DNS, password, network access and port 5432 before retrying. The app uses port 6543 separately.
+
+## Campus tools
+
+Sign in and open a tool on the home screen. Run `npm run migrate` after pulling. The additive CampusRecord migration enables RLS and revokes browser access. Next.js checks the signed-in user and scopes private records, reviewer actions and versioned edits on the server. The CampusRecord migration can also run after provisioning the table through Supabase. Keep the existing room migrations.
+
+For reviewers set `CAMPUS_REVIEWERS` in the server environment to comma-separated pairs of Supabase Auth user UUID and normalized block, e.g. `REVIEWER_UUID:KP25D`. Replace the placeholder with a trusted user's UUID and restart. Use uppercase letters and numbers without spaces or hyphens. No one has reviewer access by default. A block name alone does not verify residency. Publish only public meetup details.
+
+| Tool | Workflow and limits |
+| --- | --- |
+| Mess+ | Choose a hostel, date and meal. Type or scan a menu, correct the text, then save privately or submit for review. A reviewer can approve a shared entry. Contributors can withdraw it. Find a side or replacement through Swiggy dish search. |
+| Meal insights | Personal history uses earlier matching weekday meals. Anonymous totals require five opted-in accounts. The H3 participation map counts unique consenting accounts at matching directory locations, with at least five per area. It never uses student GPS. A separate four-week moving average requires four earlier reviewer counts for the same weekday, meal and block. Mean absolute error uses subsequent observations. |
+| GateSync | Reviewers publish times in IST, capacity, a public pin, walking directions, walk duration and curfew. Students enter ETA, reserve a feasible slot, use the meetup pin and show their private campus code for collection. A slot coordinates campus pickup only. It cannot change a Swiggy delivery address or schedule a driver. Never give a reviewer a Swiggy OTP. |
+| BudgetLock | Search available standard dishes at the selected address. Prices exclude fees until cart sync. The host can update the ceiling, compare alternatives, request live coupons and explicitly apply one to the real cart. Check the refreshed total and individual shares. The protein calculation requires grams from a label. |
+| Catering | An organiser enters actual kitchen quotes and compares cost, capacity, requirements and arrival time. Export CSV, select a quote or backup, record receipt and rate it. Contact the supplier separately to confirm a booking. |
+| Dineout | Pick a map point and search with a connected Swiggy account. Check published terms with the venue. Logging an outcome rechecks the offer and rejects changed terms and repeat submissions. Outcomes are private self-reports. The app cannot promise redemption. |
+
+### Optional menu scanning
+
+Install Python 3.11+ and Tesseract with English language data on the Next.js server. Run `python -m pip install -r scripts/requirements.txt` and check `tesseract --list-langs` for `eng`. Set `OCR_PYTHON` and `TESSERACT_CMD` to executable paths when needed. Next.js passes the image to a short-lived Python process through stdin. No extra port or Python HTTP service is needed. The script processes the photo in memory. Only reviewed text is saved when submitted. Use manual input on runtimes without Python, native binaries or child processes.
 
 ## Try the journey with two students
 
@@ -56,9 +76,17 @@ Open [localhost](http://localhost:3000). For a production check use `npm run bui
 7. Inspect the provider total, delivery, residual charges and shares. Food subtotals are divided by quantity. Positive net extras are divided equally among diners. Net discounts are proportional. Largest-remainder rounding reconciles every paisa. Membership without food incurs no charge. The room budget applies to the whole bill.
 8. **Stop at the confirmation dialog for a walkthrough.** Confirming COD requests a real order. The host owes the full amount. Students reimburse the host separately and the host can mark shares received. No peer payments, UPI or card processing. The app caps checkout at ₹1,000. Before purchase the app re-checks the saved address, live cart, live bill and payment options; any change requires a fresh review. If `place_food_order` times out or returns an unclear result, the room becomes **uncertain** and is never retried automatically. The host uses **Check Swiggy orders**, sees recent orders and explicitly links the matching order. After success keep the host’s cart open for automatic Swiggy delivery updates. Updates respect the provider polling interval and stop at a terminal state. Members receive the shared status and ETA. My orders also fetches the five most recent Swiggy orders across saved addresses. This is status tracking, not rider GPS.
 
+## Verify checkout without buying
+
+Add `SWIGGY_REVIEW_ONLY=true` to the existing `.env.local` and restart Next.js. The sample environment enables this flag. A Git pull cannot update an ignored local environment file. In review-only mode the server rejects order placement before contacting Swiggy and the MCP adapter also blocks the purchase tools.
+
+Sync still changes the real Swiggy Food cart. Check the contents first and decline any replacement you do not want. After a verified bill, select **Review payment** and **Verify COD without ordering**. This runs fresh saved-address, cart, COD, budget and price checks and verifies the room revision again. Success is a point-in-time result. It cannot establish that a later order will be accepted. No UPI charge, QR or payment verification occurs.
+
+After a confirmed order, the host receives status and ETA updates while the room is visible. Hostel rooms display their selected meetup pin. The host may explicitly send the address to Google Maps for a destination search. The Food tracking tools do not expose rider coordinates. Never use the meetup pin as rider location.
+
 ## When checkout pauses
 
-Wait for the countdown to finish before retrying. The app respects [Swiggy’s gateway limits](https://mcp.swiggy.com/builders/docs/operate/rate-limits/) and uses a 60-second pause when no usable retry time arrives. The timer indicates when you can try again. It cannot predict when quota will return. If addresses never loaded, select Refresh. Otherwise reopen the same room and choose Sync and review once. Check Swiggy order history first if you already submitted an order.
+Wait for the countdown to finish before retrying. The app respects [Swiggy’s gateway limits](https://mcp.swiggy.com/builders/docs/operate/rate-limits/) and uses a 60-second pause when no usable retry time arrives. The timer indicates when you can try again. Server logs identify the failing tool and source. `http` is a gateway response, `rpc` is a JSON-RPC error, `tool` is a tool-reported limit and `cooldown` blocks a repeated attempt locally. When `estimated` is true, the delay is an app fallback. A separate `RATE_LIMITED` response is a Campus limit and has its own remaining time. It cannot predict when quota will return. If addresses never loaded, select Refresh. Otherwise reopen the same room and choose Sync and review once. Check Swiggy order history first if you already submitted an order.
 
 When the cart details are missing, open Swiggy Food with the same account. Only if the cart is empty, choose **I checked Swiggy, it’s empty** and read the confirmation. **Accept and sync** sends the selected items without first clearing the cart. A change of restaurant can still remove items. If the cart contains food you want to keep, cancel. A missing or different address after the update blocks checkout.
 
@@ -72,7 +100,7 @@ The server validates Supabase access tokens with getUser. It writes room snapsho
 
 ## Checks
 
-- `npm test` runs unit and MCP contract tests plus the room integration tests when `TEST_ROOMS=1`. For integration tests use an isolated PostgreSQL on 127.0.0.1, export `DATABASE_URL` and `DIRECT_URL` to that local database, run `node scripts/migrate.mjs`, then `TEST_ROOMS=1 npm test`. It substitutes the external provider and cannot place a purchase. Current suite: 18 passing tests with the local database.
+- `npm test` runs unit and MCP contract tests plus the room integration tests when `TEST_ROOMS=1`. For integration tests use an isolated PostgreSQL on 127.0.0.1, export `DATABASE_URL` and `DIRECT_URL` to that local database, run `node scripts/migrate.mjs`, then `TEST_ROOMS=1 npm test`. It substitutes the external provider and cannot place a purchase. The local database suite includes menu privacy, map suppression, pickup races, catering eligibility, Dineout terms, live-price parsing and coupon repricing.
 - With the built app running, install Python Playwright via `python -m pip install playwright`. Run `npm run test:ui` and `npm run test:student`. The second suite intercepts external responses in Chromium, covers the item-conflict replacement flow and the address-conflict recovery flow, and stops at confirmation. Set `CHROMIUM` for an existing browser executable or `BASE_URL` for a different app URL.
 - `npm audit --omit=dev` and `npm run build` check the dependency tree and production compilation. The lockfile overrides two Prisma tooling dependencies to patched versions.
 
