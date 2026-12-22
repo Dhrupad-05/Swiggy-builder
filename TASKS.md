@@ -42,3 +42,42 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] npm ci, npm run build, npm audit (0 findings), npm run migrate on disposable PostgreSQL, TEST_ROOMS=1 npm test (4 passed).
 - [x] npm run test:ui and npm run test:student at 390 and 1280 px with browser fixtures. Live Supabase password sign-in, Next authenticated list against disposable PostgreSQL and OAuth authorization URL returned HTTP 200. Temporary account removed.
 - [ ] Apply hosted migration. Hosted database endpoints were unreachable from the test environment. Complete account holder OTP, inspect real menu and bill, and verify recovery email delivery. No live purchase tested.
+
+## Swiggy cart sync follow-up
+- [x] Supabase REST returned HTTP 200 for a zero-row select with all CampusRoom columns. Direct pooler DNS and hosted Prisma access remain unverified here.
+- [x] Keep MCP address metadata across response shapes. Check empty carts without an address against saved addresses before writing. Reject ambiguous or conflicting carts before locking.
+- [x] Production build, five tests including disposable PostgreSQL, and both browser suites passed at 390 and 1280 px. Provider responses were simulated for checkout.
+- [ ] Verify a live bill with the host's Swiggy session.
+
+## Solo and hostel discovery
+- [x] New Supabase project provisioned with both migrations. Confirmed matching SQL hash, RLS, private signal publication, two notifications for two test members and one visible signal per simulated identity. Rolled back test rows. Realtime WebSocket subscription succeeded.
+- [x] Live cuisine discovery, map pin and saved delivery address, private solo cart, invitations, hostel discovery, automatic status updates, order history, sticky navigation and persistent theme.
+- [x] npm run build, npm audit, TEST_ROOMS=1 npm test on disposable PostgreSQL (six passed), repeated npm run migrate and two Chromium suites at 390 and 1280 px. The checkout tests simulate external data and stop before the live purchase.
+- [ ] Hosted Prisma pooler DNS, authenticated two-device notification delivery and live Swiggy account checkout still need an end-to-end check. No purchase submitted.
+
+## Cart recovery and KIIT pickup map
+- [x] Recognize explicit empty states, preserve cart metadata and check saved addresses before syncing. Unknown or mismatched contents require separate replacement consent and a fresh comparison before clearing.
+- [x] Search 54 KIIT directory records, including parent-block lookup, and render the local OSM campus layer with day/night styling.
+- [x] Production build, seven model and PostgreSQL tests, auth and student browser suites at 390 and 1280 px passed. Browser tests use intercepted provider calls and stop at purchase confirmation.
+- [ ] Confirm the account-specific response with the host. No live cart was cleared or purchased in testing.
+
+## Delivery address recovery
+- [x] Verify the saved destination before sync, allow a verified empty cart to switch address, and require replacement consent for other carts. Keep the final bill and payment address checks.
+- [x] Add host-only address reselection to existing rooms, preserve items and invalidate old bills. Production build, seven tests and Chromium flows at 390 and 1280 px passed with simulated MCP responses.
+- [ ] Verify against the host's live Swiggy session. No external cart mutation or order was performed during testing.
+
+## Host cart comparison
+- [x] Show saved destination and item details returned by Swiggy to the host during conflicts. Keep these fields out of shared storage.
+- [x] Check empty list variants, conflicting signals and explicit replacement at a different address. Production build, seven tests with local Postgres and mobile and desktop browser flows passed using simulated Swiggy responses.
+
+## Checkout recovery and audit hardening · 22 December 2026
+- [x] Audit repo, Swiggy MCP docs and live Supabase catalog; baseline tests (5 pass, 2 skip), build and audit clean.
+- [x] Fix checkout address conflict: canonical item match, address-only conflict type, non-destructive address rebind via update_food_cart, read-back verification, strict cart-address requirement (payment-options echo is not proof).
+- [x] Claim room revision before external cart mutations; preserve items on partial clear/add failure; durable attempt metadata and explicit host reconciliation for uncertain orders.
+- [x] Harden MCP adapter (JSON/SSE, typed errors, read-only bounded retry, Retry-After, timeouts) and API (body limit, rate limit, request IDs, stable codes, error logging).
+- [x] Redesign conflict sheet with equal cards, full addresses, address-specific recovery, disabled duplicate actions; add independent loading states and route loading/error/not-found pages.
+- [x] Add metadata, icon and robots noindex/disallow-all; keep SEO indexing off per competition rules.
+- [x] Supabase: applied additive migration revoking trigger EXECUTE from PUBLIC/anon/authenticated and adding closes/updated indexes; verified on hosted and fresh local PostgreSQL. Existing 4 rooms and 2 signals preserved.
+- [x] Verification: npm test (13 passed with disposable local PostgreSQL), npm run build, npm audit --omit=dev (0), npm run test:ui and test:student at 390 and 1280 px (Chrome, mocked API), npm run migrate on hosted DB.
+- [x] Documentation: docs/ENGINEERING_AUDIT.md, SWIGGY_MCP_CONTRACTS.md, CHECKOUT_STATE_MACHINE.md, DATABASE_AUDIT.md, SECURITY.md, TEST_REPORT.md, PERFORMANCE.md, DEPLOYMENT.md.
+- [ ] Live host Swiggy session: inspect real menu/bill/cart response, verify address rebind on the account, and confirm recovery email delivery. No real order or payment was placed in testing.

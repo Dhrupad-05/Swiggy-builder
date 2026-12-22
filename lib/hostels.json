@@ -1,0 +1,276 @@
+{
+  "source": "https://digital.kiit.ac.in/map/index.php?org=Hostels&search=",
+  "date": "2026-12-21",
+  "places": [
+    {
+      "name": "QC 1",
+      "latitude": 20.352523,
+      "longitude": 85.818099
+    },
+    {
+      "name": "QC 2",
+      "latitude": 20.352425,
+      "longitude": 85.818795
+    },
+    {
+      "name": "QC 3",
+      "latitude": 20.352492,
+      "longitude": 85.816939
+    },
+    {
+      "name": "QC 4",
+      "latitude": 20.352644,
+      "longitude": 85.81827
+    },
+    {
+      "name": "QC 5 Block A",
+      "latitude": 20.348524,
+      "longitude": 85.82083
+    },
+    {
+      "name": "QC 5 Block B",
+      "latitude": 20.349251,
+      "longitude": 85.819426
+    },
+    {
+      "name": "QC 5 Block C",
+      "latitude": 20.349251,
+      "longitude": 85.819426
+    },
+    {
+      "name": "QC 5 Block D",
+      "latitude": 20.349127,
+      "longitude": 85.82077
+    },
+    {
+      "name": "QC 6 Block A",
+      "latitude": 20.358336,
+      "longitude": 85.821587
+    },
+    {
+      "name": "QC 6 Block B",
+      "latitude": 20.358336,
+      "longitude": 85.821587
+    },
+    {
+      "name": "QC 7",
+      "latitude": 20.361829,
+      "longitude": 85.82293
+    },
+    {
+      "name": "QC 8",
+      "latitude": 20.352716,
+      "longitude": 85.821354
+    },
+    {
+      "name": "QC 9",
+      "latitude": 20.35254,
+      "longitude": 85.815183
+    },
+    {
+      "name": "QC 10",
+      "latitude": 20.352872,
+      "longitude": 85.81566
+    },
+    {
+      "name": "QC 11",
+      "latitude": 20.352807,
+      "longitude": 85.815134
+    },
+    {
+      "name": "QC 12",
+      "latitude": 20.352234,
+      "longitude": 85.814734
+    },
+    {
+      "name": "QC 14",
+      "latitude": 20.347197,
+      "longitude": 85.822569
+    },
+    {
+      "name": "QC 15",
+      "latitude": 20.352183,
+      "longitude": 85.813993
+    },
+    {
+      "name": "QC 16",
+      "latitude": 20.352183,
+      "longitude": 85.813993
+    },
+    {
+      "name": "QC 17",
+      "latitude": 20.34808,
+      "longitude": 85.820566
+    },
+    {
+      "name": "QC 18",
+      "latitude": 20.346119,
+      "longitude": 85.819322
+    },
+    {
+      "name": "KP 1",
+      "latitude": 20.354452,
+      "longitude": 85.82026
+    },
+    {
+      "name": "KP 2",
+      "latitude": 20.354787,
+      "longitude": 85.819042
+    },
+    {
+      "name": "KP 3",
+      "latitude": 20.354479,
+      "longitude": 85.819556
+    },
+    {
+      "name": "KP 4",
+      "latitude": 20.346393,
+      "longitude": 85.823347
+    },
+    {
+      "name": "KP 5",
+      "latitude": 20.356575,
+      "longitude": 85.819756
+    },
+    {
+      "name": "KP 5A",
+      "latitude": 20.356688,
+      "longitude": 85.819955
+    },
+    {
+      "name": "KP 6",
+      "latitude": 20.348831,
+      "longitude": 85.816102
+    },
+    {
+      "name": "KP 6C",
+      "latitude": 20.348663,
+      "longitude": 85.816872
+    },
+    {
+      "name": "KP 7AB",
+      "latitude": 20.351226,
+      "longitude": 85.816314
+    },
+    {
+      "name": "KP 7C",
+      "latitude": 20.351988,
+      "longitude": 85.81633
+    },
+    {
+      "name": "KP 7D",
+      "latitude": 20.351199,
+      "longitude": 85.81698
+    },
+    {
+      "name": "KP 7E",
+      "latitude": 20.350823,
+      "longitude": 85.817419
+    },
+    {
+      "name": "KP 7F",
+      "latitude": 20.350199,
+      "longitude": 85.817762
+    },
+    {
+      "name": "KP 8A",
+      "latitude": 20.360482,
+      "longitude": 85.823681
+    },
+    {
+      "name": "KP 8BC",
+      "latitude": 20.360676,
+      "longitude": 85.822936
+    },
+    {
+      "name": "KP 9",
+      "latitude": 20.349565,
+      "longitude": 85.814679
+    },
+    {
+      "name": "KP 10A",
+      "latitude": 20.354604,
+      "longitude": 85.816647
+    },
+    {
+      "name": "KP 10B",
+      "latitude": 20.354705,
+      "longitude": 85.816261
+    },
+    {
+      "name": "KP 11A",
+      "latitude": 20.361584,
+      "longitude": 85.82312
+    },
+    {
+      "name": "KP 11B",
+      "latitude": 20.361767,
+      "longitude": 85.823034
+    },
+    {
+      "name": "KP 12",
+      "latitude": 20.351943,
+      "longitude": 85.821423
+    },
+    {
+      "name": "KP 14",
+      "latitude": 20.35538,
+      "longitude": 85.819416
+    },
+    {
+      "name": "KP 15",
+      "latitude": 20.356198,
+      "longitude": 85.820783
+    },
+    {
+      "name": "KP 16A",
+      "latitude": 20.359001,
+      "longitude": 85.818823
+    },
+    {
+      "name": "KP 16BCD",
+      "latitude": 20.359001,
+      "longitude": 85.818823
+    },
+    {
+      "name": "KP 18",
+      "latitude": 20.356565,
+      "longitude": 85.823925
+    },
+    {
+      "name": "KP 19",
+      "latitude": 20.351766,
+      "longitude": 85.814555
+    },
+    {
+      "name": "KP 20",
+      "latitude": 20.351525,
+      "longitude": 85.815731
+    },
+    {
+      "name": "KP 21",
+      "latitude": 20.351525,
+      "longitude": 85.815731
+    },
+    {
+      "name": "KP 22ABCD",
+      "latitude": 20.35083,
+      "longitude": 85.819409
+    },
+    {
+      "name": "KP 23 PG HOSTEL",
+      "latitude": 20.347693,
+      "longitude": 85.821186
+    },
+    {
+      "name": "KP 25",
+      "latitude": 20.363258,
+      "longitude": 85.815742
+    },
+    {
+      "name": "KP 26 STAR CITY",
+      "latitude": 20.361918,
+      "longitude": 85.826915
+    }
+  ]
+}

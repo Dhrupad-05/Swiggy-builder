@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocate, quantities } from "../lib/model";
-import { unwrap, dishes } from "../lib/swiggy";
+import { allocate, Issue, price, quantities, type State } from "../lib/model";
+import { dishes, parseSse, unwrap } from "../lib/swiggy";
+import {
+  addressStatus,
+  cartPreview,
+  cartState,
+  selectionsMatch,
+} from "../lib/cart";
 test("every paisa is assigned deterministically", () => {
   for (let i = 0; i < 1000; i++) {
     const a = allocate(i, { a: 1, b: 2, c: 3 });
@@ -29,4 +35,216 @@ test("MCP envelopes, nested categories, no invented availability", () => {
     data,
   );
   assert.throws(() => unwrap({ isError: true, content: [{ text: "failed" }] }));
+  assert.deepEqual(dishes({}), []);
+  assert.deepEqual(dishes({ categories: [{ items: [] }] }), []);
+});
+test("SSE responses are parsed as JSON-RPC, prose is not data", () => {
+  assert.deepEqual(
+    parseSse(
+      'event: message\ndata: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n',
+    ),
+    { jsonrpc: "2.0", id: 1, result: { ok: true } },
+  );
+  assert.throws(() =>
+    unwrap({
+      content: [{ text: "Found 2 saved addresses. Use address A." }],
+    }),
+  );
+});
+test("Food cart retains sibling fields and rejects conflicting addresses", () => {
+  const cart = { items: [], item_count: 0 };
+  for (const structuredContent of [
+    { success: true, addressId: "123", data: cart },
+    { success: true, data: { addressId: "123", data: cart } },
+    { data: { address_id: 123, ...cart } },
+    { addressId: "123", ...cart },
+    // Documented get_food_cart shape: data.data holds the cart, addressId is a sibling.
+    {
+      success: true,
+      data: { data: { cart_id: "c1", ...cart }, addressId: "123" },
+    },
+  ]) {
+    const response = unwrap({ structuredContent }, "get_food_cart");
+    assert.equal(response.addressId, "123");
+    assert.equal(response.data.item_count, 0);
+  }
+  assert.throws(
+    () =>
+      unwrap(
+        {
+          structuredContent: {
+            addressId: "123",
+            data: { addressId: "321", ...cart },
+          },
+        },
+        "get_food_cart",
+      ),
+    /conflicting/,
+  );
+});
+test("empty messages, numeric strings and ambiguous responses", () => {
+  for (const payload of [
+    { result: "Your food cart is empty." },
+    { result: "Your cart is currently empty. Add items to get started!" },
+    { cartItems: [] },
+    { itemCount: "0", pricing: { to_pay: "0.00" } },
+    { items: [], item_count: "0" },
+    { status: "CART_EMPTY" },
+    { is_empty: true },
+  ])
+    assert.equal(cartState(payload), "empty");
+  for (const data of [
+    {},
+    { item_count: 1 },
+    { items: [], pricing: { to_pay: 200 } },
+    { items: [], cartItems: [{}] },
+    { items: [], isEmpty: false },
+    { result: "service error" },
+  ])
+    assert.equal(cartState(data), "unknown");
+  const normalized = unwrap(
+    { structuredContent: { data: {}, message: "Your cart is empty." } },
+    "get_food_cart",
+  );
+  assert.equal(cartState(normalized.data), "empty");
+  assert.equal(
+    cartState(
+      unwrap({ content: [{ text: "Your cart is empty." }] }, "get_food_cart")
+        .data,
+    ),
+    "empty",
+  );
+  assert.throws(() =>
+    unwrap(
+      { isError: true, content: [{ text: "Your cart is empty." }] },
+      "get_food_cart",
+    ),
+  );
+});
+test("canonical cart comparison ignores display names and customizations differ", () => {
+  const expected = [{ menu_item_id: "i", quantity: 2 }];
+  assert.equal(
+    selectionsMatch(
+      {
+        items: [
+          {
+            menu_item_id: "i",
+            name: "Renamed meal",
+            quantity: 2,
+            subtotal: 40,
+          },
+        ],
+      },
+      expected,
+    ),
+    true,
+  );
+  assert.equal(
+    selectionsMatch(
+      {
+        items: [
+          {
+            menu_item_id: "i",
+            name: "meal",
+            quantity: 1,
+            subtotal: 20,
+          },
+        ],
+      },
+      expected,
+    ),
+    false,
+  );
+  assert.equal(
+    selectionsMatch(
+      {
+        items: [
+          {
+            menu_item_id: "i",
+            quantity: 2,
+            subtotal: 40,
+            variants: [{ id: "large" }],
+          },
+        ],
+      },
+      expected,
+    ),
+    false,
+  );
+  assert.equal(
+    selectionsMatch(
+      { items: [{ menu_item_id: "i", quantity: 2, subtotal: 40, in_stock: false }] },
+      expected,
+    ),
+    false,
+  );
+});
+test("address checks separate match, different-unmapped and unknown", () => {
+  const saved = [{ id: "a", address: "Gate A" }];
+  assert.equal(addressStatus({ addressId: "a" }, saved, "a").state, "match");
+  const different = addressStatus({ addressId: "stale" }, saved, "a");
+  assert.equal(different.state, "different");
+  assert.equal(different.unmapped, true);
+  assert.equal(addressStatus({}, saved, "a").state, "unknown");
+  const preview = cartPreview(
+    {
+      addressId: "stale",
+      data: { items: [{ name: "meal", quantity: 2 }] },
+    },
+    saved,
+  );
+  assert.equal(preview.address, undefined);
+  assert.equal(preview.addressUnmapped, true);
+  assert.equal(preview.addressUnknown, false);
+  assert.deepEqual(preview.items, ["2 × meal"]);
+});
+test("bill uses live cart total and never treats an unavailable COD flag as cash", () => {
+  const state: State = {
+    label: "wing",
+    restaurant: "k",
+    kitchen: "kitchen",
+    menu: [{ id: "i", name: "meal", price: 2000, section: "all", available: true }],
+    next: null,
+    addressId: "a",
+    address: "Gate A",
+    people: { a: "host" },
+    lines: [{ user: "a", id: "i", qty: 1 }],
+    phase: "review",
+    limit: 0,
+  };
+  const cart = {
+    addressId: "a",
+    data: {
+      restaurant: { id: "k" },
+      items: [{ menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 }],
+      pricing: { to_pay: 25, delivery_charge: 5 },
+    },
+    availablePaymentMethods: ["Cash"],
+    paymentOptions: {
+      cod: { available: false, id: "Cash" },
+      allMethods: [{ id: "Cash", enabled: true }],
+    },
+  };
+  const bill = price(state, cart);
+  assert.equal(bill.total, 2500);
+  assert.equal(bill.cash, false);
+  assert.equal(bill.paymentMethod, "");
+  assert.throws(() => price(state, { ...cart, addressId: undefined }), Issue);
+  const cod = price(state, {
+    ...cart,
+    paymentOptions: { cod: { available: true, id: "Cash" }, allMethods: [] },
+  });
+  assert.equal(cod.cash, true);
+  assert.equal(cod.paymentMethod, "Cash");
+  assert.throws(
+    () =>
+      price(state, {
+        ...cart,
+        data: {
+          ...cart.data,
+          pricing: { to_pay: 1000.01, delivery_charge: 5 },
+        },
+      }),
+    /positive total of at most/,
+  );
 });

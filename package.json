@@ -6,7 +6,7 @@
     "build": "prisma generate && next build --webpack",
     "start": "next start",
     "postinstall": "prisma generate",
-    "migrate": "node --env-file=.env.local node_modules/prisma/build/index.js migrate deploy",
+    "migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:ui": "python tests/ui.py",
     "test:student": "python tests/student.py"
@@ -15,6 +15,8 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supabase/supabase-js": "^2.121.0",
+    "@types/leaflet": "^1.9.23",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.95.0",
     "next": "^16.5.3",
     "pg": "^8.23.1",

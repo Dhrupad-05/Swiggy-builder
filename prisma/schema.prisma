@@ -17,4 +17,11 @@ model CampusRoom {
   state    Json
 
   @@index([members], type: Gin)
+  @@index([closes])
+  @@index([updated])
+}
+
+model CampusSignal {
+  recipient String @id
+  changed DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
 }

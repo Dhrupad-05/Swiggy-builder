@@ -23,6 +23,9 @@ import {
   Link2,
 } from "lucide-react";
 import { money, type Room } from "../lib/model";
+import { Moon, Sun, MapPinned, ChevronDown, Truck } from "lucide-react";
+import PickupMap from "./map";
+import type { Pin } from "../lib/location";
 import Bowl from "./art";
 const supa = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -97,6 +100,7 @@ function Photo({ src }: { src?: string }) {
   );
 }
 type Kitchen = {
+  offer?: string;
   id: string;
   name: string;
   avgRating?: number;
@@ -134,6 +138,93 @@ export default function Home() {
     [now, T] = useState(Date.now()),
     [historyError, HE] = useState(""),
     [offline, P] = useState(false);
+  const [dark, theme] = useState(false),
+    [pin, setPin] = useState<Pin>(),
+    [hostel, setHostel] = useState(""),
+    [board, setBoard] = useState<
+      (Recent & { restaurant: string; distance: number })[]
+    >([]),
+    [joinId, join] = useState(""),
+    [kind, choose] = useState<"solo" | "invite" | "hostel">("solo"),
+    [live, setLive] = useState(false),
+    [loading, fetching] = useState(false),
+    [sort, sortBy] = useState("Nearest"),
+    [boardIssue, boardError] = useState(""),
+    [boardLoading, setBoardLoading] = useState(false),
+    [booting, setBooting] = useState(true),
+    [reconcile, setReconcile] = useState<
+      { id: string; name?: string; status?: string; total?: string; time?: string }[]
+    >(),
+    [trackError, trackFail] = useState("");
+  const [orders, setOrders] = useState<
+      {
+        id: string;
+        name: string;
+        status: string;
+        total: string;
+        time: string;
+      }[]
+    >(),
+    [orderError, setOrderError] = useState("");
+  useEffect(() => {
+    setOrders(undefined);
+    setOrderError("");
+    if (sheet !== "My orders" || !connected || !address) return;
+    let active = true;
+    api("orders", { addressId: address })
+      .then((r) => {
+        if (active) setOrders(r);
+      })
+      .catch((e) => {
+        if (active) setOrderError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sheet, connected, address, user?.user.id]);
+  const [choice, chooseAddress] = useState<Address>();
+  function editAddress() {
+    void task(async () => {
+      const options = await api("addresses");
+      A(options);
+      chooseAddress(undefined);
+      S("Delivery address");
+    });
+  }
+  const [conflict, setConflict] = useState<{
+    key: string;
+    reason: string;
+    kind?: "address" | "items" | "unknown";
+    canSyncAddress?: boolean;
+    address?: string;
+    addressUnmapped?: boolean;
+    addressUnknown?: boolean;
+    restaurant?: string;
+    items: string[];
+  }>();
+  const version = useRef(0);
+  useEffect(() => {
+    theme(
+      localStorage.getItem("campus-theme") === "dark" ||
+        (!localStorage.getItem("campus-theme") &&
+          matchMedia("(prefers-color-scheme: dark)").matches),
+    );
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+  const toggle = (
+    <button
+      className="theme"
+      aria-label={dark ? "Light mode" : "Dark mode"}
+      onClick={() => {
+        localStorage.setItem("campus-theme", dark ? "light" : "dark");
+        theme(!dark);
+      }}
+    >
+      {dark ? <Sun size={19} /> : <Moon size={19} />}
+    </button>
+  );
   const uid = user?.user.id || "";
   useEffect(() => {
     if (error && !sheet)
@@ -157,6 +248,13 @@ export default function Home() {
       if (event === "PASSWORD_RECOVERY") M(3);
       setUser(s);
       if (!s) {
+        setPin(undefined);
+        setHostel("");
+        setBoard([]);
+        setBooting(true);
+        setReconcile(undefined);
+        join("");
+        version.current++;
         I("");
         J(undefined);
         Q("");
@@ -209,6 +307,18 @@ export default function Home() {
     });
     const d = await r.json();
     if (!r.ok) {
+      if (op === "review" && d.cartConflict) {
+        setConflict({
+          ...d.preview,
+          key: d.cartConflict,
+          reason: d.error,
+          kind: d.kind,
+          canSyncAddress: d.canSyncAddress,
+          items: d.preview?.items ?? [],
+        });
+        S("Check Swiggy cart");
+        return null;
+      }
       if (d.error?.includes("Reconnect Swiggy")) {
         C(false);
         A([]);
@@ -227,13 +337,30 @@ export default function Home() {
     }
   }
   async function init() {
-    const c = await api("status");
-    C(c.connected);
-    if (c.connected) {
-      const a = await api("addresses");
-      A(a);
-      D(a[0]?.id || "");
+    try {
+      const c = await api("status");
+      C(c.connected);
+      if (c.connected) {
+        const a = await api("addresses");
+        A(a);
+        D(
+          a.find(
+            (v: Address) => v.id === sessionStorage.getItem("address-" + uid),
+          )?.id ||
+            a[0]?.id ||
+            "",
+        );
+      }
+    } finally {
+      setBooting(false);
     }
+  }
+  async function checkOrders() {
+    setReconcile(undefined);
+    await task(async () => {
+      const r = await api("reconcile");
+      setReconcile(r.candidates ?? []);
+    });
   }
   useEffect(() => {
     if (!uid || mode === 3) return;
@@ -254,27 +381,145 @@ export default function Home() {
     P(false);
   }
   useEffect(() => {
-    if (!room || busy) return;
-    let active = true;
-    const poll = setInterval(async () => {
-      if (document.hidden) return;
+    if (!uid || mode === 3) return;
+    let active = true,
+      running = false,
+      again = false;
+    const refresh = async () => {
+      if (!active || document.hidden) return;
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
       try {
-        const r = await api("room");
-        if (active) {
-          P(false);
-          V((old) =>
-            old && old.id === r.id && r.revision >= old.revision ? r : old,
-          );
+        if (room) {
+          const r = await api("room");
+          if (active) {
+            P(false);
+            V((old) =>
+              old && old.id === r.id && r.revision > old.revision ? r : old,
+            );
+          }
+        } else {
+          const rows = await api("list");
+          if (active) {
+            R(rows);
+            HE("");
+          }
         }
       } catch {
-        if (active) P(true);
+        if (active && room) P(true);
+      } finally {
+        running = false;
+        if (again) {
+          again = false;
+          void refresh();
+        }
       }
-    }, 5000);
+    };
+    const channel = supa
+      .channel("campus-" + uid)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "CampusSignal",
+          filter: "recipient=eq." + uid,
+        },
+        refresh,
+      )
+      .subscribe((status) => {
+        if (active) {
+          setLive(status === "SUBSCRIBED");
+          if (status === "SUBSCRIBED") void refresh();
+        }
+      });
+    const timer = setInterval(refresh, room ? 7000 : 30000);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       active = false;
-      clearInterval(poll);
+      setLive(false);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      void supa.removeChannel(channel);
     };
-  }, [room?.id, busy]);
+  }, [uid, room?.id, mode]);
+  useEffect(() => {
+    if (!uid || room || !pin || hostel.trim().length < 2) {
+      setBoard([]);
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      if (document.hidden) return;
+      if (active) setBoardLoading(true);
+      try {
+        const r = await api("board", { hostel, pin });
+        if (active) {
+          setBoard(r);
+          boardError("");
+        }
+      } catch {
+        if (active) boardError("Unable to refresh hostel carts.");
+      } finally {
+        if (active) setBoardLoading(false);
+      }
+    };
+    setBoard([]);
+    const delay = setTimeout(refresh, 400),
+      timer = setInterval(refresh, 12000);
+    return () => {
+      active = false;
+      clearTimeout(delay);
+      clearInterval(timer);
+    };
+  }, [uid, pin, hostel, room?.id]);
+  useEffect(() => {
+    trackFail("");
+    if (
+      !connected ||
+      !room?.host ||
+      room.phase !== "placed" ||
+      room.tracking?.done
+    )
+      return;
+    let active = true,
+      timer: ReturnType<typeof setTimeout>;
+    const update = async () => {
+      if (!active) return;
+      if (!document.hidden)
+        try {
+          const r = await api("track");
+          if (active) {
+            trackFail("");
+            V((old) =>
+              old?.id === r.id && r.revision >= old!.revision ? r : old,
+            );
+          }
+          if (r.tracking?.done) return;
+          if (active)
+            timer = setTimeout(
+              update,
+              Math.max(10000, (r.tracking?.next || 0) - Date.now() + 500),
+            );
+          return;
+        } catch {
+          if (active)
+            trackFail("Tracking unavailable. Retrying in one minute.");
+        }
+      if (active) timer = setTimeout(update, 60000);
+    };
+    timer = setTimeout(
+      update,
+      Math.max(0, (room.tracking?.next || 0) - Date.now()),
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [room?.id, room?.phase, room?.host, room?.revision, connected]);
   function auth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget),
@@ -314,21 +559,42 @@ export default function Home() {
       }
     });
   }
-  function search(more = false) {
-    void task(async () => {
-      const r = await api("search", {
-        query,
+  async function search(more = false, term = query) {
+    const key = ++version.current;
+    fetching(true);
+    E("");
+    try {
+      const r = await api(term.trim() ? "search" : "nearby", {
+        query: term.trim(),
         addressId: address,
+        pin,
         offset: more ? offset : 0,
       });
-      K(more ? [...(results || []), ...r.results] : r.results);
+      if (key !== version.current) return;
+      const distinct = new Map<string, Kitchen>();
+      for (const k of [...(more ? results || [] : []), ...r.results])
+        distinct.set(k.id, k);
+      K([...distinct.values()]);
       O(r.next);
-    });
+    } catch (e) {
+      if (key === version.current) E((e as Error).message);
+    } finally {
+      if (key === version.current) fetching(false);
+    }
   }
+  useEffect(() => {
+    version.current++;
+    fetching(false);
+    K(undefined);
+    O(null);
+    Q("");
+    if (connected && (address || pin)) void search(false, "");
+  }, [address, pin, connected]);
   function action(op: string, args: object = {}) {
     void task(async () => {
       try {
         const r = await api(op, args);
+        if (op === "review" && r === null) return;
         V(r);
         S("");
         P(false);
@@ -371,7 +637,10 @@ export default function Home() {
   if (!user || mode === 3)
     return (
       <main className="auth">
-        <Logo />
+        <div className="row">
+          <Logo />
+          {toggle}
+        </div>
         <div className="split">
           <section className="hero">
             <div className="tag">
@@ -471,7 +740,8 @@ export default function Home() {
     editable = room?.phase === "open" && sec > 0;
   const estimated =
     room?.lines.reduce(
-      (n, l) => n + l.qty * room.menu.find((d) => d.id === l.id)!.price,
+      (n, l) =>
+        n + l.qty * (room.menu.find((d) => d.id === l.id)?.price ?? 0),
       0,
     ) || 0;
   const bill = room?.bill;
@@ -493,10 +763,49 @@ export default function Home() {
   return (
     <main>
       <header>
-        <Logo />
+        <button
+          className="homeLogo"
+          aria-label="Home"
+          disabled={busy}
+          onClick={() => {
+            V(undefined);
+            E("");
+            void historyList();
+          }}
+        >
+          <Logo />
+        </button>
+        {!room && connected && (
+          <button
+            className="destination"
+            onClick={() => S("Delivery location")}
+          >
+            <MapPin size={18} />
+            <span>
+              {pin
+                ? "Map pin · " + (hostel || "Nearby")
+                : addresses.find((a) => a.id === address)?.address ||
+                  "Choose location"}
+            </span>
+            <ChevronDown size={16} />
+          </button>
+        )}
         <div className="actions">
+          {toggle}
+          <button
+            aria-label="My orders"
+            title="My orders"
+            onClick={() => {
+              void historyList();
+              S("My orders");
+            }}
+          >
+            <ShoppingBag size={18} />
+          </button>
           {connected && (
             <button
+              aria-label="Disconnect Swiggy"
+              title="Disconnect Swiggy"
               disabled={busy}
               onClick={() =>
                 task(async () => {
@@ -509,7 +818,7 @@ export default function Home() {
                 })
               }
             >
-              <Link2 size={17} /> Disconnect
+              <Link2 size={17} />
             </button>
           )}
           <button
@@ -535,21 +844,29 @@ export default function Home() {
         <>
           <section className="hero banner">
             <div className="tag">
-              <Users size={16} /> GROUP ORDERING
+              <Users size={16} /> CAMPUS DELIVERY
             </div>
             <h1>
-              What’s the wing
+              Just you or
               <br />
-              having today?
+              the whole hostel?
             </h1>
-            <button className="white" onClick={() => S("Join a cart")}>
-              <Users size={19} /> Join a cart
-            </button>
+            <div className="actions">
+              <button
+                className="white"
+                onClick={() => {
+                  join("");
+                  S("Join a cart");
+                }}
+              >
+                <Users size={18} /> Join a cart
+              </button>
+            </div>
             <Bowl />
           </section>
-          <div className="columns">
+          <div className="discover">
             <section>
-              <h2>Start a cart</h2>
+              <h2>What’s on your mind?</h2>
               {!connected ? (
                 <div className="panel">
                   <ShoppingBag />
@@ -570,26 +887,36 @@ export default function Home() {
                     Connect Swiggy →
                   </button>
                 </div>
+              ) : booting ? (
+                <div className="panel">
+                  <Loading />
+                  <p>Loading your Swiggy addresses…</p>
+                </div>
               ) : (
                 <>
-                  <label>
-                    <span>
-                      <MapPin size={17} /> Deliver to
-                    </span>
-                    <select
-                      value={address}
-                      onChange={(e) => {
-                        D(e.target.value);
-                        K(undefined);
-                      }}
-                    >
-                      {addresses.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.tag} · {a.address}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="chips">
+                    {[
+                      "Biryani",
+                      "Pizza",
+                      "Dosa",
+                      "Rolls",
+                      "North Indian",
+                      "Chinese",
+                      "Burgers",
+                      "Desserts",
+                    ].map((term) => (
+                      <button
+                        key={term}
+                        aria-pressed={term === query}
+                        onClick={() => {
+                          Q(term);
+                          void search(false, term);
+                        }}
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
                   {!addresses.length && !busy && (
                     <p>
                       Add an address in Swiggy, then refresh.{" "}
@@ -609,61 +936,170 @@ export default function Home() {
                       value={query}
                       onChange={(e) => {
                         Q(e.target.value);
+                        version.current++;
+                        fetching(false);
                         K(undefined);
+                        O(null);
+                        if (!e.target.value) void search(false, "");
                       }}
-                      required
                     />
                     <button
                       className="primary"
                       aria-label="Search"
-                      disabled={!address || busy}
+                      disabled={(!address && !pin) || busy}
                     >
                       <Search />
                     </button>
                   </form>
-                  {busy && <Loading />}
+                  <div className="row">
+                    <h2>
+                      {query.trim() ? "Search results" : "Restaurants near you"}
+                    </h2>
+                    <select
+                      className="sort"
+                      aria-label="Sort restaurants"
+                      value={sort}
+                      onChange={(e) => sortBy(e.target.value)}
+                    >
+                      <option>Nearest</option>
+                      <option>Fastest</option>
+                      <option>Rating</option>
+                    </select>
+                  </div>
+                  <small>
+                    {pin
+                      ? "Browsing around your map pin. Delivery uses your selected Swiggy address."
+                      : "Open kitchens serving your selected address."}
+                  </small>
+                  {(loading || busy) && <Loading />}
                   {results?.length === 0 && (
                     <p>No open restaurants found. Try another search.</p>
                   )}
                   <div className="grid">
-                    {results?.map((k) => (
-                      <button
-                        key={k.id}
-                        className="card"
-                        onClick={() => {
-                          J(k);
-                          S("Start a cart");
-                        }}
-                      >
-                        <Photo src={k.imageUrl} />
-                        <strong>{k.name}</strong>
-                        <small>{k.cuisines?.join(", ")}</small>
-                        <span>
-                          {!!k.avgRating && (
-                            <>
-                              <Star size={15} />
-                              {k.avgRating}
-                            </>
+                    {results
+                      ?.slice()
+                      .sort((a, b) =>
+                        sort === "Nearest"
+                          ? (a.distanceKm ?? Infinity) -
+                            (b.distanceKm ?? Infinity)
+                          : sort === "Rating"
+                            ? (b.avgRating || 0) - (a.avgRating || 0)
+                            : (a.deliveryTimeMinutes ?? Infinity) -
+                              (b.deliveryTimeMinutes ?? Infinity),
+                      )
+                      .map((k) => (
+                        <button
+                          key={k.id}
+                          className="card"
+                          onClick={() => {
+                            choose("solo");
+                            J(k);
+                            S("Start a cart");
+                          }}
+                        >
+                          <Photo src={k.imageUrl} />
+                          {k.offer && <em className="offer">{k.offer}</em>}
+                          <strong>{k.name}</strong>
+                          {board.some((r) => r.restaurant === k.id) && (
+                            <small className="joinable">Hostel cart open</small>
                           )}
-                          {k.deliveryTimeRange ||
-                            (k.deliveryTimeMinutes
-                              ? k.deliveryTimeMinutes + " min"
-                              : "")}{" "}
-                          {k.distanceKm != null && k.distanceKm + " km"}
-                        </span>
-                      </button>
-                    ))}
+                          <small>{k.cuisines?.join(", ")}</small>
+                          <span>
+                            {!!k.avgRating && (
+                              <>
+                                <Star size={15} />
+                                {k.avgRating}
+                              </>
+                            )}
+                            {k.deliveryTimeRange ||
+                              (k.deliveryTimeMinutes
+                                ? k.deliveryTimeMinutes + " min"
+                                : "")}{" "}
+                            {k.distanceKm != null && k.distanceKm + " km"}
+                          </span>
+                        </button>
+                      ))}
                   </div>
                   {offset != null && results && (
-                    <button disabled={busy} onClick={() => search(true)}>
+                    <button
+                      disabled={busy || loading}
+                      onClick={() => search(true)}
+                    >
                       More restaurants
                     </button>
                   )}
                 </>
               )}
             </section>
-            <aside>
-              <h2>Your carts</h2>
+            <aside id="hostel-board" className="panel board">
+              <h2>
+                <Users /> Hostel carts
+              </h2>
+              <p>
+                Find people ordering from the same restaurant within 750 m of
+                your pickup pin.
+              </p>
+              <label>
+                Hostel block
+                <input
+                  maxLength={38}
+                  placeholder="e.g. KP-25D"
+                  value={hostel}
+                  onChange={(e) => setHostel(e.target.value)}
+                />
+              </label>
+              <button onClick={() => S("Pickup point")}>
+                <MapPinned size={18} />
+                {pin ? "Change pickup pin" : "Choose on map"}
+              </button>
+              {boardIssue && <p>{boardIssue}</p>}
+              {pin && hostel.trim().length >= 2 && boardLoading && !board.length && (
+                <p role="status">Looking for open carts…</p>
+              )}
+              {pin &&
+                hostel.trim().length >= 2 &&
+                !boardLoading &&
+                !board.length && (
+                <p>
+                  No open carts here yet. Choose a restaurant and start a hostel
+                  cart.
+                </p>
+              )}
+              {board.map((r) => (
+                <button
+                  className="recent"
+                  key={r.id}
+                  onClick={() => {
+                    join(r.id);
+                    S("Join a cart");
+                  }}
+                >
+                  <span>
+                    <b>{r.kitchen}</b>
+                    <small>
+                      {r.count} joined · ~{r.distance} m ·{" "}
+                      {Math.max(
+                        0,
+                        Math.ceil((Date.parse(r.closes) - now) / 60000),
+                      )}{" "}
+                      min left
+                    </small>
+                  </span>
+                  <em>Join</em>
+                </button>
+              ))}
+              <button
+                className="text"
+                onClick={() => {
+                  join("");
+                  S("Join a cart");
+                }}
+              >
+                Use invite code
+              </button>
+              <hr />
+              <h3>Recent orders & carts</h3>
+
               {historyError ? (
                 <p>
                   {historyError} <button onClick={historyList}>Retry</button>
@@ -714,23 +1150,47 @@ export default function Home() {
           <section className="roomtop">
             <div>
               <small>
-                {room.label} · {Object.keys(room.people).length} joined
+                {room.label}{" "}
+                {room.mode !== "solo" && (
+                  <>
+                    · {Object.keys(room.people).length} joined ·{" "}
+                    {live ? "Live" : "Auto-refresh"}
+                  </>
+                )}
               </small>
               <h1>{room.kitchen}</h1>
               <p>{room.host ? room.address : "The host handles delivery."}</p>
+              {room.host &&
+                connected &&
+                ["open", "review"].includes(room.phase) && (
+                  <button
+                    className="text"
+                    disabled={busy}
+                    onClick={editAddress}
+                  >
+                    Change delivery address
+                  </button>
+                )}
             </div>
             <div className="actions">
               <b className="timer">
                 <Clock3 size={17} />
-                {editable
-                  ? Math.floor(sec / 60) +
-                    ":" +
-                    String(sec % 60).padStart(2, "0")
-                  : room.phase === "open"
-                    ? "Closed"
-                    : room.phase}
+                {editable && room.mode === "solo"
+                  ? "Private"
+                  : editable
+                    ? Math.floor(sec / 60) +
+                      ":" +
+                      String(sec % 60).padStart(2, "0")
+                    : room.phase === "open"
+                      ? "Closed"
+                      : room.phase}
               </b>
-              {room.host && editable && (
+              {room.pin && (
+                <button onClick={() => S("Meetup pin")}>
+                  <MapPinned size={17} /> Map
+                </button>
+              )}
+              {room.mode !== "solo" && room.host && editable && (
                 <button className="primary" onClick={() => S("Invite friends")}>
                   <Users size={18} /> Invite
                 </button>
@@ -839,7 +1299,8 @@ export default function Home() {
             </section>
             <aside className="panel">
               <h2>
-                <ReceiptText /> Shared cart
+                <ReceiptText />{" "}
+                {room.mode === "solo" ? "Your cart" : "Shared cart"}
               </h2>
               {Object.entries(room.people).map(([id, n]) => (
                 <div key={id} className="person">
@@ -899,10 +1360,12 @@ export default function Home() {
                   <h3 className="row">
                     Total <b>{money(bill.total)}</b>
                   </h3>
-                  <small>
-                    Net fees split equally among diners. Net discounts are
-                    proportional. Settle with the host separately.
-                  </small>
+                  {room.mode !== "solo" && (
+                    <small>
+                      Net fees split equally among diners. Net discounts are
+                      proportional. Settle with the host separately.
+                    </small>
+                  )}
                 </>
               ) : (
                 <p className="row">
@@ -912,32 +1375,92 @@ export default function Home() {
               {room.phase === "placed" ? (
                 <>
                   <h3>
-                    <CheckCircle2 /> Swiggy order placed successfully
+                    <CheckCircle2 />{" "}
+                    {room.tracking?.done
+                      ? room.tracking.status
+                      : "Swiggy order placed successfully"}
                   </h3>
+                  {room.host && <p>Order {room.order}</p>}
+                  <div className="tracking">
+                    <Truck />
+                    <h3>
+                      {room.tracking?.status || "Waiting for delivery status"}
+                    </h3>
+                    {room.tracking?.eta && <b>{room.tracking.eta}</b>}
+                    {room.tracking && (
+                      <small>
+                        Updated{" "}
+                        {new Date(room.tracking.updated).toLocaleTimeString()}
+                      </small>
+                    )}
+                    {trackError && <small>{trackError}</small>}
+                    {!room.tracking?.done && (
+                      <small>
+                        {room.host
+                          ? "Tracking automatically while this page is open."
+                          : "Updates when the host tracks delivery."}
+                      </small>
+                    )}
+                  </div>
+                </>
+              ) : room.phase === "syncing" ? (
+                <p role="status">
+                  <LoaderCircle className="spin" size={16} /> Syncing with
+                  Swiggy… Refresh in a moment.
+                </p>
+              ) : ["sending", "uncertain"].includes(room.phase) ? (
+                <>
+                  <p>
+                    Order submission is unconfirmed. Check Swiggy order history
+                    before making another order. Automatic retries are disabled.
+                  </p>
                   {room.host && (
                     <>
-                      <p>Order {room.order}</p>
-                      <button
-                        onClick={() =>
-                          task(async () => {
-                            const t = await api("track");
-                            N(
-                              [t.status, t.eta].filter(Boolean).join(" · ") ||
-                                "Check Swiggy for updates.",
-                            );
-                          })
-                        }
-                      >
-                        Track order
+                      <button disabled={busy} onClick={checkOrders}>
+                        {busy ? "Checking Swiggy orders…" : "Check Swiggy orders"}
                       </button>
+                      {reconcile && (
+                        <div className="reconcile">
+                          {reconcile.length === 0 ? (
+                            <small>
+                              No recent order matched. Check the Swiggy app
+                              before placing another order.
+                            </small>
+                          ) : (
+                            reconcile.map((o) => (
+                              <div className="orderRecord" key={o.id}>
+                                <div className="row">
+                                  <b>{o.name}</b>
+                                  <b>{o.total}</b>
+                                </div>
+                                <small>
+                                  {o.time} · {o.status}
+                                </small>
+                                <small>Order {o.id}</small>
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    task(async () => {
+                                      const r = await api("reconcile", {
+                                        orderId: o.id,
+                                        confirm: true,
+                                      });
+                                      V(r);
+                                      setReconcile(undefined);
+                                      N("Order linked to this room.");
+                                    })
+                                  }
+                                >
+                                  This is my order
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </>
                   )}
                 </>
-              ) : ["sending", "uncertain"].includes(room.phase) ? (
-                <p>
-                  Awaiting confirmation. Check Swiggy order history before
-                  making another order. Automatic retries are disabled.
-                </p>
               ) : room.host ? (
                 <>
                   {bill && (
@@ -987,31 +1510,180 @@ export default function Home() {
       )}
       {sheet && (
         <Sheet
+          key={sheet}
           title={sheet}
           close={() => {
             S("");
             E("");
           }}
         >
+          {sheet === "My orders" && (
+            <>
+              {connected && address && (
+                <section>
+                  <h3>Swiggy order history</h3>
+                  <small>Across all saved addresses</small>
+                  {orderError ? (
+                    <p role="alert">{orderError}</p>
+                  ) : !orders ? (
+                    <Loading />
+                  ) : orders.length === 0 ? (
+                    <p>No Swiggy orders returned.</p>
+                  ) : (
+                    orders.map((o) => (
+                      <div className="orderRecord" key={o.id}>
+                        <div className="row">
+                          <b>{o.name}</b>
+                          <b>{o.total}</b>
+                        </div>
+                        <small>
+                          {o.time} · {o.status}
+                        </small>
+                        <small>Order {o.id}</small>
+                      </div>
+                    ))
+                  )}
+                </section>
+              )}
+              <h3>Campus carts</h3>
+              {historyError ? (
+                <p>
+                  {historyError} <button onClick={historyList}>Retry</button>
+                </p>
+              ) : rooms.length ? (
+                rooms.map((r) => (
+                  <button
+                    key={r.id}
+                    className="recent"
+                    onClick={() =>
+                      task(async () => enter(await api("room", { id: r.id })))
+                    }
+                  >
+                    <span>
+                      <b>{r.label}</b>
+                      <small>
+                        {r.kitchen} · {r.count} joined
+                      </small>
+                    </span>
+                    <em>
+                      {r.phase === "open" && Date.parse(r.closes) <= now
+                        ? "closed"
+                        : r.phase}
+                    </em>
+                  </button>
+                ))
+              ) : (
+                <p>
+                  Start an order or join one with an invite. Your carts will
+                  appear here.
+                </p>
+              )}
+            </>
+          )}
+          {sheet === "Delivery location" && (
+            <>
+              <p>
+                Choose the Swiggy address for delivery or browse around a map
+                pin.
+              </p>
+              {!addresses.length && (
+                <p>
+                  No saved Swiggy addresses returned. Add one in Swiggy, then
+                  refresh.
+                </p>
+              )}
+              {addresses.map((a) => (
+                <button
+                  key={a.id}
+                  className="recent"
+                  onClick={() => {
+                    D(a.id);
+                    sessionStorage.setItem("address-" + uid, a.id);
+                    setPin(undefined);
+                    S("");
+                  }}
+                >
+                  {a.address}
+                  {a.id === address && <CheckCircle2 />}
+                </button>
+              ))}
+              <div className="sheet-actions">
+                <button
+                  className="text"
+                  disabled={busy}
+                  onClick={() => task(init)}
+                >
+                  {busy ? "Refreshing…" : "Refresh saved addresses"}
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => S("Pickup point")}
+                >
+                  <MapPinned /> Choose on map
+                </button>
+              </div>
+            </>
+          )}
+          {sheet === "Pickup point" && (
+            <PickupMap
+              initial={pin}
+              hostel={hostel}
+              onSave={(p) => {
+                setPin(p);
+                S("");
+              }}
+            />
+          )}
+          {sheet === "Meetup pin" && room?.pin && (
+            <PickupMap initial={room.pin} readonly />
+          )}
           {sheet === "Join a cart" && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void task(async () =>
-                  enter(await api("join", { invite: invite.trim(), nick })),
+                  enter(
+                    await api(
+                      "join",
+                      joinId
+                        ? { board: true, id: joinId, hostel, pin, nick }
+                        : { invite: invite.trim(), nick },
+                    ),
+                  ),
                 );
               }}
             >
               {displayName}
-              <label>
-                Invite code
-                <input
-                  required
-                  value={invite}
-                  onChange={(e) => I(e.target.value)}
-                />
-              </label>
+              {joinId ? (
+                <p>
+                  Join {board.find((r) => r.id === joinId)?.kitchen} at {hostel}
+                  . Members can see your display name and items.
+                </p>
+              ) : (
+                <label>
+                  Invite code
+                  <input
+                    required
+                    value={invite}
+                    onChange={(e) => I(e.target.value)}
+                  />
+                </label>
+              )}
               <Submit busy={busy}>Join cart</Submit>
+              {!joinId && !room && (
+                <button
+                  type="button"
+                  className="text"
+                  onClick={() => {
+                    S("");
+                    requestAnimationFrame(() =>
+                      document.getElementById("hostel-board")?.scrollIntoView(),
+                    );
+                  }}
+                >
+                  Find a cart by hostel instead
+                </button>
+              )}
             </form>
           )}
           {sheet === "Start a cart" && (
@@ -1025,36 +1697,125 @@ export default function Home() {
                       addressId: address,
                       restaurant: kitchen?.id,
                       nick,
-                      label: f.get("label"),
-                      minutes: Number(f.get("minutes")),
+                      label: kind === "solo" ? "Solo order" : f.get("label"),
+                      mode: kind,
+                      pin: kind === "hostel" ? pin : undefined,
+                      minutes: Number(f.get("minutes") || 10),
                       limit: Math.round(Number(f.get("limit")) * 100),
                     }),
                   ),
                 );
               }}
             >
-              <p>{kitchen?.name}</p>
-              {displayName}
+              <h3>{kitchen?.name}</h3>
+              <div className="choices">
+                {(["solo", "invite", "hostel"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={kind === v}
+                    onClick={() => choose(v)}
+                  >
+                    {v === "solo"
+                      ? "Just me"
+                      : v === "invite"
+                        ? "Invite only"
+                        : "Hostel"}
+                  </button>
+                ))}
+              </div>
+              {board
+                .filter((r) => r.restaurant === kitchen?.id)
+                .map((r) => (
+                  <button
+                    type="button"
+                    className="recent"
+                    key={r.id}
+                    onClick={() => {
+                      join(r.id);
+                      S("Join a cart");
+                    }}
+                  >
+                    Join {r.label} · {r.count} people
+                  </button>
+                ))}
               <label>
-                Hostel or pickup point
-                <input name="label" required maxLength={38} />
-              </label>
-              <label>
-                Close cart after (minutes)
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  defaultValue={10}
+                Swiggy delivery address
+                <select
                   required
-                  name="minutes"
-                />
+                  value={address}
+                  onChange={(e) => {
+                    D(e.target.value);
+                    sessionStorage.setItem("address-" + uid, e.target.value);
+                  }}
+                >
+                  {addresses.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.address}
+                    </option>
+                  ))}
+                </select>
               </label>
+              {kind === "solo" ? (
+                <p>
+                  Private cart. Only you can add items and place this order.
+                </p>
+              ) : (
+                <>
+                  {displayName}
+                  <label>
+                    Hostel or pickup point
+                    <input
+                      name="label"
+                      required
+                      maxLength={38}
+                      value={hostel}
+                      onChange={(e) => setHostel(e.target.value)}
+                    />
+                  </label>
+                  {kind === "hostel" && (
+                    <>
+                      <p>
+                        Anyone signed in who selects this block and a nearby pin
+                        can join. Members see the meetup pin, display names and
+                        items. Use a public gate.
+                      </p>
+                      {pin ? (
+                        <button type="button" onClick={() => setPin(undefined)}>
+                          Change pin · {pin.latitude.toFixed(4)},{" "}
+                          {pin.longitude.toFixed(4)}
+                        </button>
+                      ) : (
+                        <PickupMap hostel={hostel} onSave={setPin} />
+                      )}
+                    </>
+                  )}
+                  <label>
+                    Close cart after (minutes)
+                    <input
+                      type="number"
+                      min={1}
+                      max={60}
+                      defaultValue={10}
+                      required
+                      name="minutes"
+                    />
+                  </label>
+                </>
+              )}
+              {pin && (
+                <label className="confirm">
+                  <input type="checkbox" required />I checked that the Swiggy
+                  address matches the pickup location.
+                </label>
+              )}
               <label>
-                Group budget in ₹ (optional)
+                Budget in ₹ (optional)
                 <input type="number" name="limit" min={1} max={1000} />
               </label>
-              <Submit busy={busy}>Open cart</Submit>
+              <Submit busy={busy || !address || (kind === "hostel" && !pin)}>
+                Open cart
+              </Submit>
             </form>
           )}
           {sheet === "Invite friends" && (
@@ -1080,19 +1841,240 @@ export default function Home() {
               </button>
             </>
           )}
+          {sheet === "Delivery address" && room?.host && (
+            <>
+              <p>
+                Select a saved Swiggy address for{" "}
+                <strong>{room.kitchen}</strong>. Your items and group stay
+                together. You’ll need to review a fresh bill.
+              </p>
+              {room.pin && (
+                <p>
+                  The meetup pin stays the same. Choose the matching delivery
+                  gate.
+                </p>
+              )}
+              {addresses.map((a) => (
+                <button
+                  className="recent"
+                  key={a.id}
+                  aria-pressed={choice?.id === a.id}
+                  onClick={() => chooseAddress(a)}
+                >
+                  <span>
+                    {a.tag && <small>{a.tag}</small>}
+                    {a.address}
+                  </span>
+                  {choice?.id === a.id && <CheckCircle2 />}
+                </button>
+              ))}
+              {!addresses.length && (
+                <p>Add an address in Swiggy, then refresh.</p>
+              )}
+              <button className="text" disabled={busy} onClick={editAddress}>
+                Refresh saved addresses
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !choice}
+                onClick={() =>
+                  task(async () => {
+                    if (!choice) return;
+                    const r = await api("delivery", {
+                      addressId: choice.id,
+                      addressLine: choice.address,
+                      confirm: true,
+                    });
+                    V(r);
+                    D(choice.id);
+                    sessionStorage.setItem("address-" + uid, choice.id);
+                    setConflict(undefined);
+                    S(r.lines.length ? "Review cart" : "");
+                  })
+                }
+              >
+                {busy ? "Confirming address…" : "Confirm delivery address"}
+              </button>
+            </>
+          )}
+          {sheet === "Check Swiggy cart" && room?.host && conflict && (
+            <>
+              <p role="status">{conflict.reason}</p>
+              {conflict.kind === "address" && (
+                <p>
+                  Your food selections match. Only the delivery address needs
+                  to be verified at Swiggy.
+                </p>
+              )}
+              <div className="cart-compare-grid">
+                <section className="cart-compare">
+                  <strong>
+                    Current Swiggy cart
+                    {conflict.restaurant && " · " + conflict.restaurant}
+                  </strong>
+                  <span>
+                    {conflict.address ||
+                      (conflict.addressUnmapped
+                        ? "A Swiggy address that is not in your saved list"
+                        : "Swiggy did not return an address for this cart")}
+                  </span>
+                  {conflict.items.length ? (
+                    conflict.items.map((item, i) => <small key={i}>{item}</small>)
+                  ) : (
+                    <small>
+                      Items unavailable. Check your cart in Swiggy before
+                      replacing it.
+                    </small>
+                  )}
+                </section>
+                <section className="cart-compare destination">
+                  <strong>New cart · {room.kitchen}</strong>
+                  <span>{room.address}</span>
+                  {room.lines.map((l) => (
+                    <small key={l.user + l.id}>
+                      {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
+                    </small>
+                  ))}
+                </section>
+              </div>
+              {conflict.kind === "address" ? (
+                <p>
+                  Swiggy holds this cart for another address. Moving the same
+                  items to your selected saved address does not clear them.
+                </p>
+              ) : conflict.kind === "unknown" ? (
+                <p>
+                  Swiggy did not confirm the delivery context. Your Campus cart
+                  is unchanged. Check again, change the address, or reconnect
+                  Swiggy.
+                </p>
+              ) : (
+                <p>
+                  To keep your current Swiggy items, finish that order in Swiggy
+                  first. To use this room’s items, choose the replace option
+                  below.
+                </p>
+              )}
+              <div className="sheet-actions">
+                {conflict.kind === "address" && conflict.canSyncAddress && (
+                  <button
+                    disabled={busy}
+                    className="primary"
+                    onClick={() =>
+                      action("review", {
+                        confirm: true,
+                        addressSync: true,
+                        fingerprint: conflict.key,
+                      })
+                    }
+                  >
+                    {busy ? "Moving cart…" : "Move cart to this address"}
+                  </button>
+                )}
+                <button
+                  disabled={busy}
+                  className={
+                    conflict.kind === "address" && conflict.canSyncAddress
+                      ? ""
+                      : "primary"
+                  }
+                  onClick={() => action("review", { confirm: true })}
+                >
+                  {busy ? "Checking…" : "Check again"}
+                </button>
+                <button
+                  className="text"
+                  disabled={busy}
+                  onClick={editAddress}
+                >
+                  Change delivery address
+                </button>
+                {!(conflict.kind === "address" && conflict.canSyncAddress) && (
+                  <button
+                    disabled={busy}
+                    className="text"
+                    onClick={() => {
+                      E("");
+                      S("Replace Swiggy cart?");
+                    }}
+                  >
+                    Replace existing items…
+                  </button>
+                )}
+                {conflict.kind === "unknown" && connected && (
+                  <button
+                    disabled={busy}
+                    className="text"
+                    onClick={() =>
+                      task(async () =>
+                        location.assign((await api("connect")).url),
+                      )
+                    }
+                  >
+                    Reconnect Swiggy
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {sheet === "Replace Swiggy cart?" && room?.host && conflict && (
+            <>
+              <p>
+                This permanently clears the current Swiggy Food cart and syncs
+                the items from {room?.kitchen} for{" "}
+                <strong>{room?.address}</strong>. The old items will be lost
+                even if sync fails. This won’t place an order.
+              </p>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  S("");
+                  E("");
+                }}
+              >
+                Keep current cart
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => {
+                  S("Review cart");
+                  action("review", {
+                    confirm: true,
+                    replace: true,
+                    fingerprint: conflict.key,
+                  });
+                }}
+              >
+                {busy ? "Syncing…" : "Clear and sync"}
+              </button>
+            </>
+          )}
           {sheet === "Review cart" && (
             <>
               <p>
-                Lock edits and sync these items with your real Swiggy cart for
-                pricing. If a different cart exists, clear it yourself in Swiggy
-                first. Unlocking here won’t clear Swiggy.
+                Deliver to <strong>{room?.address}</strong>
+              </p>
+              <button className="text" disabled={busy} onClick={editAddress}>
+                Change delivery address
+              </button>
+              <p>
+                Sync checks the saved address and gets a live bill. You’ll
+                confirm separately before replacing items or placing an order.
               </p>
               <button
                 disabled={busy}
                 className="primary"
                 onClick={() => action("review", { confirm: true })}
               >
-                {busy ? "Checking prices…" : "Sync and review"}
+                {busy ? (
+                  <>
+                    <LoaderCircle className="spin" size={18} /> Checking
+                    prices…
+                  </>
+                ) : (
+                  "Sync and review"
+                )}
               </button>
             </>
           )}
