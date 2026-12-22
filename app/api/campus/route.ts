@@ -18,8 +18,17 @@ const MAX_BODY = 64 * 1024;
 // required for multi-instance deployments and is documented as a limitation.
 const windows = new Map<string, number[]>();
 function limited(uid: string, op: string) {
-  const checkout = ["create", "delivery", "review", "place", "reconcile", "change"];
-  const limit = checkout.includes(op) ? 40 : 180;
+  const checkout = [
+    "create",
+    "delivery",
+    "review",
+    "place",
+    "reconcile",
+    "change",
+  ];
+  const sensitive = checkout.includes(op);
+  uid += sensitive ? ":checkout" : ":general";
+  const limit = sensitive ? 40 : 180;
   const now = Date.now();
   const recent = (windows.get(uid) ?? []).filter((t) => now - t < 60000);
   if (recent.length >= limit) {
@@ -36,36 +45,42 @@ function limited(uid: string, op: string) {
 }
 function issueCode(message: string) {
   if (/Reconnect Swiggy/i.test(message)) return "SWIGGY_RECONNECT_REQUIRED";
-  if (/saved address|delivery address|another address|payment options refer/i.test(message))
+  if (
+    /saved address|delivery address|another address|payment options refer/i.test(
+      message,
+    )
+  )
     return "ADDRESS_UNVERIFIED";
   if (/budget|payment|₹1,000|cash on delivery/i.test(message))
     return "PAYMENT_UNAVAILABLE";
-  if (/cart|items|kitchen|restaurant|price/i.test(message)) return "CART_SYNC_FAILED";
+  if (/cart|items|kitchen|restaurant|price/i.test(message))
+    return "CART_SYNC_FAILED";
   return "REQUEST_REJECTED";
 }
 export async function POST(req: Request) {
   const requestId = randomUUID();
-  const reply = (value: unknown, status = 200) =>
+  const reply = (value: unknown, status = 200, retry = 0) =>
     Response.json(value, {
       status,
       headers: {
         "Cache-Control": "private, no-store",
         "X-Request-Id": requestId,
+        ...(retry ? { "Retry-After": String(Math.ceil(retry / 1000)) } : {}),
       },
     });
   let op = "";
   try {
     if (req.headers.get("origin") !== origin)
       return reply(
-        { error: "Check APP_ORIGIN and open that URL.", code: "ORIGIN_REJECTED" },
+        {
+          error: "Check APP_ORIGIN and open that URL.",
+          code: "ORIGIN_REJECTED",
+        },
         403,
       );
     const jwt = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
     if (!jwt)
-      return reply(
-        { error: "Sign in first.", code: "AUTH_REQUIRED" },
-        401,
-      );
+      return reply({ error: "Sign in first.", code: "AUTH_REQUIRED" }, 401);
     const auth = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
@@ -112,7 +127,12 @@ export async function POST(req: Request) {
         400,
       );
     }
-    if (!b || typeof b !== "object" || Array.isArray(b) || typeof b.op !== "string")
+    if (
+      !b ||
+      typeof b !== "object" ||
+      Array.isArray(b) ||
+      typeof b.op !== "string"
+    )
       return reply(
         { error: "Check your input and try again.", code: "INVALID_INPUT" },
         400,
@@ -150,6 +170,14 @@ export async function POST(req: Request) {
         409,
       );
     if (e instanceof ProviderError) {
+      console.warn(
+        JSON.stringify({
+          event: "provider_error",
+          requestId,
+          code: e.code,
+          retryAfterMs: e.retryAfterMs,
+        }),
+      );
       const status =
         e.code === "SWIGGY_RECONNECT_REQUIRED"
           ? 401
@@ -158,7 +186,11 @@ export async function POST(req: Request) {
             : e.code === "PROVIDER_TIMEOUT"
               ? 504
               : 502;
-      return reply({ error: e.message, code: e.code }, status);
+      return reply(
+        { error: e.message, code: e.code, retryAfterMs: e.retryAfterMs },
+        status,
+        e.retryAfterMs,
+      );
     }
     if (e instanceof Issue)
       return reply({ error: e.message, code: issueCode(e.message) }, 400);

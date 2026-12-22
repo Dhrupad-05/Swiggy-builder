@@ -2,6 +2,7 @@ import {
   CartConflict,
   addressStatus,
   cartPreview,
+  canCheckEmpty,
   cartStatus,
   fingerprint,
   selectionsMatch,
@@ -13,7 +14,7 @@ import { PrismaClient, type CampusRoom } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Issue, check, price, quantities, type State } from "./model";
-import { dishes, session, foodCart } from "./swiggy";
+import { ProviderError, dishes, session, foodCart } from "./swiggy";
 import { isDeepStrictEqual } from "node:util";
 const globalDB = globalThis as unknown as { campus?: PrismaClient };
 const db = (globalDB.campus ??= new PrismaClient({
@@ -104,20 +105,11 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       );
       return page;
     };
-    // Search requires a nonempty cuisine or restaurant. Merge, deduplicate and rank actual matches.
+    // Fetch one cuisine per interaction. Other categories load on demand.
     const pages =
       op === "nearby"
         ? [await find("North Indian")]
         : [await find(id.parse(b.query))];
-    if (op === "nearby") {
-      for (const category of ["Biryani", "South Indian"]) {
-        try {
-          pages.push(await find(category));
-        } catch {
-          break;
-        }
-      }
-    }
     const unique = new Map<string, any>();
     for (const page of pages)
       for (const k of page.restaurants ?? []) {
@@ -352,9 +344,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   const staleSync =
     s.phase === "syncing" && Date.now() - row.updated.getTime() > 60000;
   const cart = async () =>
-    foodCart(
-      await call("get_food_cart", { addressId, restaurantName }),
-    );
+    foodCart(await call("get_food_cart", { addressId, restaurantName }));
   async function checkSavedAddress() {
     const saved = await addresses();
     const current = saved.find((a: any) => a.id === addressId);
@@ -455,8 +445,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   }
   if (op === "reconcile" && ["sending", "uncertain"].includes(s.phase)) {
     const saved = await addresses();
-    const aid =
-      saved.find((a: any) => a.id === addressId)?.id ?? saved[0]?.id;
+    const aid = saved.find((a: any) => a.id === addressId)?.id ?? saved[0]?.id;
     check(aid, "Add a saved Swiggy address before checking orders.");
     const history = await call("get_food_orders", {
       addressId: aid,
@@ -494,10 +483,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     s.order = match.id;
     return commit();
   }
-  if (
-    op === "review" &&
-    (["open", "review"].includes(s.phase) || staleSync)
-  ) {
+  if (op === "review" && (["open", "review"].includes(s.phase) || staleSync)) {
     check(cartItems.length && b.confirm === true, "Confirm cart sync first.");
     const restorePhase: "open" | "review" =
       s.phase === "review" && !staleSync ? "review" : "open";
@@ -508,7 +494,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       console.error(
         JSON.stringify({
           event: "cart_unclassified",
-          room: row.id,
+          operation: "review",
           shape: before.shape,
         }),
       );
@@ -530,10 +516,15 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       message: string,
       kind: ConflictKind,
       canSyncAddress = false,
-    ) => new CartConflict(message, key, cartPreview(before, saved), kind, canSyncAddress);
-    const restaurantMatches =
-      !before.data?.restaurant?.id ||
-      before.data.restaurant.id === restaurantId;
+    ) =>
+      new CartConflict(
+        message,
+        key,
+        cartPreview(before, saved),
+        kind,
+        canSyncAddress,
+      );
+    const restaurantMatches = before.data?.restaurant?.id === restaurantId;
     const itemsMatch =
       status === "populated" &&
       restaurantMatches &&
@@ -578,6 +569,18 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
         if (done.count === 1)
           row = { ...row!, state: s, revision: row!.revision + 1 };
       } catch {}
+      if (
+        error instanceof ProviderError &&
+        error.code === "PROVIDER_RATE_LIMITED"
+      )
+        throw new ProviderError(
+          (cleared || updated
+            ? "Check your Swiggy cart before resuming. "
+            : "") + "Your Campus items are safe. Swiggy paused requests.",
+          error.code,
+          false,
+          error.retryAfterMs,
+        );
       if (error instanceof CartConflict) throw error;
       if (cleared && !updated)
         throw new Issue(
@@ -586,8 +589,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       if (error instanceof Issue && error.message) {
         if (updated || cleared)
           throw new Issue(
-            error.message.replace(/\.?$/, ".") +
-              " Your Campus items are safe.",
+            error.message.replace(/\.?$/, ".") + " Your Campus items are safe.",
           );
         throw error;
       }
@@ -679,6 +681,15 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       // An empty cart can switch address without clearing any items.
       return await sync(false);
     }
+    // Explicitly authorized update after the host checked an unreadable cart in Swiggy.
+    // Do not flush. A restaurant switch can still discard items, so require fresh consent.
+    if (status === "unknown" && b.checkedEmpty === true) {
+      check(
+        canCheckEmpty(before.data) && !replace && b.fingerprint === key,
+        "This cart changed. Check it again before syncing.",
+      );
+      return await sync(false);
+    }
     if (status === "unknown" && !replace)
       throw mismatch("Swiggy could not confirm an empty cart.", "unknown");
     if (!replace) {
@@ -693,7 +704,10 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
           "items",
         );
       }
-      throw mismatch("Swiggy could not confirm this cart. Nothing has been cleared.", "unknown");
+      throw mismatch(
+        "Swiggy could not confirm this cart. Nothing has been cleared.",
+        "unknown",
+      );
     }
     // Explicit replacement consent is bound to the inspected cart fingerprint.
     // Re-read right before clearing to detect changes after the comparison.

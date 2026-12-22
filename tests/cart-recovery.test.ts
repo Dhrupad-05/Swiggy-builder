@@ -20,7 +20,9 @@ test(
     let external: any = {
       addressId: "a",
       restaurant: { id: "k" },
-      items: [{ menu_item_id: "old", name: "other", quantity: 1, subtotal: 30 }],
+      items: [
+        { menu_item_id: "old", name: "other", quantity: 1, subtotal: 30 },
+      ],
       pricing: { to_pay: 30, delivery_charge: 0 },
     };
     const call = async (name: string, args?: any): Promise<any> => {
@@ -60,7 +62,9 @@ test(
           external = {
             addressId: "a",
             restaurant: { id: "k" },
-            items: [{ menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 }],
+            items: [
+              { menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 },
+            ],
             pricing: { to_pay: 25, delivery_charge: 5 },
           };
           return {};
@@ -150,7 +154,9 @@ test(
       external = {
         addressId: "a",
         restaurant: { id: "k" },
-        items: [{ menu_item_id: "old", name: "other", quantity: 1, subtotal: 30 }],
+        items: [
+          { menu_item_id: "old", name: "other", quantity: 1, subtotal: 30 },
+        ],
         pricing: { to_pay: 30, delivery_charge: 0 },
       };
       await assert.rejects(
@@ -219,7 +225,7 @@ test(
 );
 
 test(
-  "metadata-only empty Swiggy cart with a stale address syncs without clearing",
+  "unmapped address with no items requires checked-empty consent and verified readback",
   { skip: process.env.TEST_ROOMS !== "1" },
   async () => {
     assert.equal(new URL(process.env.DATABASE_URL!).hostname, "127.0.0.1");
@@ -262,7 +268,9 @@ test(
           external = {
             addressId: "a",
             restaurant: { id: "k" },
-            items: [{ menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 }],
+            items: [
+              { menu_item_id: "i", name: "meal", quantity: 1, subtotal: 20 },
+            ],
             pricing: { to_pay: 25, delivery_charge: 5 },
           };
           return {};
@@ -284,7 +292,23 @@ test(
       });
       id = r.id;
       r = await host("change", { id, item: "i", qty: 1, revision: r.revision });
-      r = await host("review", { id, revision: r.revision, confirm: true });
+      const review = (args: object = {}) =>
+        host("review", { id, revision: r.revision, confirm: true, ...args });
+      let fingerprint = "";
+      await assert.rejects(review(), (e: any) => {
+        fingerprint = e.fingerprint;
+        return (
+          e.kind === "unknown" &&
+          e.preview.canCheckEmpty &&
+          e.preview.addressUnmapped
+        );
+      });
+      await assert.rejects(
+        review({ checkedEmpty: true, fingerprint: "wrong" }),
+        /changed/,
+      );
+      assert.equal(updates, 0);
+      r = await review({ checkedEmpty: true, fingerprint });
       assert.equal(r.phase, "review");
       assert.equal(r.bill.total, 2500);
       assert.deepEqual(r.bill.shares, { a: 2500 });

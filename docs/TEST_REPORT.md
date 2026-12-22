@@ -49,3 +49,9 @@ Date: 22 December 2026.
 - Real Supabase email verification/password-reset delivery.
 - Production deployment on a public HTTPS origin.
 - Visual screenshot review by a human; screenshots can be captured with `CAPTURE=1`.
+
+## Rate-limit regression run
+
+The production build passed. All 18 Node tests passed with three migrations applied to a disposable local Postgres. Chromium passed authentication, student checkout and stale-address recovery at 390 and 1280 px. At 412 px a simulated 429 disabled checkout until the timer ended. The test asserted a single review request during the pause, explicit consent for the unreadable cart, then bill review without submission.
+
+Read-only checks on the connected Supabase project found RLS enabled on both Campus tables, no anonymous reads or authenticated direct updates, and only CampusSignal published to Realtime among those tables. No live Swiggy credentials, cart mutations or purchases were used. Provider response tests are simulations.

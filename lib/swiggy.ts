@@ -27,6 +27,34 @@ export class ProviderError extends Issue {
     super(message);
   }
 }
+function rateError(value?: unknown) {
+  const raw = String(value ?? "").trim();
+  const ms = /^\d+(?:\.\d+)?$/.test(raw)
+    ? Number(raw) * 1000
+    : Date.parse(raw) - Date.now();
+  return new ProviderError(
+    "Swiggy is busy. Wait before trying again.",
+    "PROVIDER_RATE_LIMITED",
+    false,
+    Number.isFinite(ms) && ms > 0 ? Math.ceil(ms) : 60000,
+  );
+}
+function checkLimit(error: any) {
+  if (!error) return;
+  const message = String(error.message ?? error);
+  if (
+    Number(error.code) === 429 ||
+    /too many requests|rate[ _-]?limit|request limit (?:reached|exceeded)|swiggy limit reached|quota exceeded/i.test(
+      message,
+    )
+  )
+    throw rateError(
+      error.data?.retryAfter ??
+        error.data?.retry_after ??
+        error.retryAfter ??
+        error.retry_after,
+    );
+}
 export async function save(name: string, value: object, seconds: number) {
   const iv = randomBytes(12),
     c = createCipheriv("aes-256-gcm", key(), iv);
@@ -72,7 +100,8 @@ export function parseSse(text: string) {
     try {
       const value = JSON.parse(message);
       last = value;
-      if (value?.result !== undefined || value?.error !== undefined) return value;
+      if (value?.result !== undefined || value?.error !== undefined)
+        return value;
     } catch {}
   }
   return last;
@@ -121,19 +150,7 @@ async function post(
       "Reconnect Swiggy to continue.",
       "SWIGGY_RECONNECT_REQUIRED",
     );
-  if (res.status === 429) {
-    const header = Number(res.headers.get("retry-after"));
-    const retryAfterMs =
-      Number.isFinite(header) && header > 0
-        ? Math.min(header * 1000, 15000)
-        : 0;
-    throw new ProviderError(
-      "Swiggy is busy. Wait a minute and try again.",
-      "PROVIDER_RATE_LIMITED",
-      true,
-      retryAfterMs,
-    );
-  }
+  if (res.status === 429) throw rateError(res.headers.get("retry-after"));
   if (!res.ok)
     throw new ProviderError(
       "Swiggy could not complete this request. Check your connection and try again.",
@@ -242,27 +259,6 @@ const CART_KEYS = [
   "message",
   "statusMessage",
 ];
-const META_KEYS = [
-  "success",
-  "error",
-  "data",
-  "addressId",
-  "address_id",
-  "deliveryAddressId",
-  "delivery_address_id",
-  "availablePaymentMethods",
-  "available_payment_methods",
-  "paymentOptions",
-  "payment_options",
-  "allMethods",
-  "all_methods",
-  "gpoError",
-  "gpo_error",
-  "status_code",
-  "status_message",
-  "cartId",
-  "emptyCandidate",
-];
 export function foodCart(raw: any) {
   const layers: any[] = [];
   const seen = new Set<any>();
@@ -311,8 +307,6 @@ export function foodCart(raw: any) {
       x.address_id,
       x.deliveryAddressId,
       x.delivery_address_id,
-      x.paymentOptions?.addressId,
-      x.payment_options?.addressId,
     ])
     .filter((x) => x != null && x !== "");
   check(
@@ -323,60 +317,45 @@ export function foodCart(raw: any) {
     ),
     "Swiggy returned conflicting addresses. Check your delivery address.",
   );
+  // Payment options may echo our input. They can veto a mismatch but
+  // cannot supply a missing cart address.
+  const echoes = layers.flatMap((x) => [
+    x.paymentOptions?.addressId,
+    x.payment_options?.addressId,
+    x.payment_options?.address_id,
+  ]);
+  check(
+    !ids.length ||
+      echoes.every(
+        (x) => x == null || x === "" || String(x) === String(ids[0]),
+      ),
+    "Swiggy returned conflicting addresses. Check your delivery address.",
+  );
   const details = Object.assign({}, ...layers);
   const payload: any = { ...(cartNode ?? {}) };
   for (const field of CART_KEYS) {
     if (payload[field] === undefined && details[field] !== undefined)
       payload[field] = details[field];
   }
-  const shape = layers.map(
-    (layer) =>
-      Object.keys(layer)
-        .slice(0, 30)
-        .map((k) => {
-          const v = layer[k];
-          return (
-            k +
-            ":" +
-            (v === null
-              ? "null"
-              : Array.isArray(v)
-                ? "array"
-                : typeof v === "object"
-                  ? "object"
-                  : typeof v)
-          );
-        })
-        .join(","),
+  const shape = layers.map((layer) =>
+    Object.keys(layer)
+      .slice(0, 30)
+      .map((k) => {
+        const v = layer[k];
+        return (
+          k +
+          ":" +
+          (v === null
+            ? "null"
+            : Array.isArray(v)
+              ? "array"
+              : typeof v === "object"
+                ? "object"
+                : typeof v)
+        );
+      })
+      .join(","),
   );
-  // A successful cart response may omit all cart fields when the cart is empty
-  // (for example, only addressId is returned). Accept that only when no item
-  // data exists anywhere and no unknown fields suggest an unparsed payload.
-  const hasSignal = layers.some((layer) =>
-    CART_SIGNALS.some((k) => layer[k] !== undefined && layer[k] !== null),
-  );
-  const hasMarker =
-    ids.length > 0 ||
-    layers.some(
-      (layer) =>
-        layer.cart_id != null ||
-        emptyMessage(layer.message) ||
-        emptyMessage(layer.result) ||
-        emptyMessage(layer.content),
-    );
-  const unknownField = layers.some((layer) =>
-    Object.keys(layer).some(
-      (k) =>
-        !CART_KEYS.includes(k) &&
-        !META_KEYS.includes(k) &&
-        !WRAPPER_KEYS.includes(k) &&
-        layer[k] !== undefined &&
-        layer[k] !== null,
-    ),
-  );
-  const emptyCandidate =
-    raw?.emptyCandidate === true ||
-    (!hasSignal && hasMarker && !unknownField);
   return {
     data: payload,
     addressId: ids.length ? String(ids[0]) : undefined,
@@ -386,8 +365,7 @@ export function foodCart(raw: any) {
       details.payment_options?.allMethods ??
       details.allMethods,
     paymentOptions: details.paymentOptions ?? details.payment_options,
-    emptyCandidate,
-    shape: raw?.shape ?? shape,
+    shape,
   };
 }
 export function unwrap(r: any, name?: string) {
@@ -396,6 +374,22 @@ export function unwrap(r: any, name?: string) {
     try {
       v = JSON.parse(r.content[0].text);
     } catch {}
+  }
+  checkLimit(v?.error);
+  if (
+    r?.isError ||
+    v?.success === false ||
+    !v ||
+    name === "get_food_cart" ||
+    v?.message ||
+    v?.data?.message
+  ) {
+    checkLimit(v?.message);
+    checkLimit(v?.data?.message);
+    checkLimit(v?.data?.gpoError ?? v?.gpoError);
+    checkLimit(v?.data?.data?.result ?? v?.data?.result ?? v?.result);
+    if (r?.isError || !v || v.success === false || !v?.data?.data?.items)
+      checkLimit(r?.content?.[0]?.text);
   }
   if (
     name === "get_food_cart" &&
@@ -434,8 +428,10 @@ const READ_TOOLS = new Set([
   "track_food_order",
 ]);
 // One initialize handshake per signed-in user token, not per API request.
-const initialized = ((globalThis as any).campusMcpSessions ??=
-  new Map<string, number>()) as Map<string, number>;
+const initialized = ((globalThis as any).campusMcpSessions ??= new Map<
+  string,
+  number
+>()) as Map<string, number>;
 function tokenKey(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -446,11 +442,20 @@ function rememberSession(token: string) {
       if (now - at > 24 * 60 * 60 * 1000) initialized.delete(key);
   }
   initialized.set(tokenKey(token), now);
-  if (initialized.size > 1000) initialized.delete(initialized.keys().next().value!);
+  if (initialized.size > 1000)
+    initialized.delete(initialized.keys().next().value!);
 }
+const cooldowns = new Map<string, number>();
+const starting = new Map<string, Promise<void>>();
+const searches = new Map<string, { until: number; result: Promise<any> }>();
 export function session(token?: string) {
-  let ready = !!token && initialized.has(tokenKey(token)),
-    id = 0;
+  const key = tokenKey(token || "");
+  let id = 0;
+  function guard() {
+    const left = (cooldowns.get(key) ?? 0) - Date.now();
+    if (left > 0) throw rateError(left / 1000);
+    cooldowns.delete(key);
+  }
   async function rpc(
     method: string,
     params: object,
@@ -458,6 +463,7 @@ export function session(token?: string) {
     timeoutMs = 15000,
   ) {
     check(token, "Connect your Swiggy account first.");
+    guard();
     const response = await post(
       "/food",
       { jsonrpc: "2.0", method, params, ...(notify ? {} : { id: ++id }) },
@@ -468,27 +474,15 @@ export function session(token?: string) {
     if (response?.error) {
       const code = Number(response.error.code),
         message = String(response.error.message || "").slice(0, 200);
-      const retryHeader = Number(
-        response.error.data?.retryAfter ?? response.error.data?.retry_after,
-      );
-      const retryAfterMs =
-        Number.isFinite(retryHeader) && retryHeader > 0
-          ? Math.min(retryHeader * 1000, 15000)
-          : 0;
+      checkLimit(response.error);
       if (code === -32001)
         throw new ProviderError(
           "Reconnect Swiggy to continue.",
           "SWIGGY_RECONNECT_REQUIRED",
         );
-      if (
-        code === -32000 &&
-        /too many|rate.?limit|busy|try (again )?later/i.test(message)
-      )
-        throw new ProviderError(
-          "Swiggy is busy. Wait a minute and try again.",
-          "PROVIDER_RATE_LIMITED",
-          true,
-          retryAfterMs,
+      if (code === -32000 && /busy|too many|try (again )?later/i.test(message))
+        throw rateError(
+          response.error.data?.retryAfter ?? response.error.data?.retry_after,
         );
       if (code === -32603 || /timeout/i.test(message))
         throw new ProviderError(
@@ -508,16 +502,26 @@ export function session(token?: string) {
     );
     return response.result;
   }
-  return async (name: string, args: object = {}) => {
-    if (!ready) {
-      await rpc("initialize", {
-        protocolVersion: "2025-06-18",
-        clientInfo: { name: "campus", version: "1.0" },
-        capabilities: {},
-      });
-      await rpc("notifications/initialized", {}, true);
-      ready = true;
-      if (token) rememberSession(token);
+  async function initialize() {
+    await rpc("initialize", {
+      protocolVersion: "2025-06-18",
+      clientInfo: { name: "campus", version: "1.0" },
+      capabilities: {},
+    });
+    await rpc("notifications/initialized", {}, true);
+    if (token) rememberSession(token);
+  }
+  async function execute(name: string, args: object) {
+    guard();
+    if (!initialized.has(key)) {
+      if (!starting.has(key))
+        starting.set(
+          key,
+          initialize().finally(() => {
+            starting.delete(key);
+          }),
+        );
+      await starting.get(key);
     }
     const timeoutMs = name === "place_food_order" ? 25000 : 15000;
     for (let attempt = 0; ; attempt++) {
@@ -531,17 +535,10 @@ export function session(token?: string) {
           READ_TOOLS.has(name) &&
           e instanceof ProviderError &&
           e.transient &&
-          attempt < 2
+          attempt < 1 &&
+          e.code !== "PROVIDER_RATE_LIMITED" &&
+          e.code !== "PROVIDER_TIMEOUT"
         ) {
-          if (e.code === "PROVIDER_RATE_LIMITED") {
-            // Do not hammer a gateway cap. Retry once only when the provider
-            // gives a short Retry-After; otherwise show the busy message now.
-            if (!e.retryAfterMs || e.retryAfterMs > 8000 || attempt > 0) throw e;
-            await new Promise((resolve) =>
-              setTimeout(resolve, e.retryAfterMs + Math.random() * 250),
-            );
-            continue;
-          }
           const wait = Math.min(
             (e.retryAfterMs || 400 * 2 ** attempt) + Math.random() * 250,
             10000,
@@ -551,6 +548,39 @@ export function session(token?: string) {
         }
         throw e;
       }
+    }
+  }
+  return async (name: string, args: object = {}) => {
+    const cacheKey =
+      name === "search_restaurants"
+        ? tokenKey(key + JSON.stringify(args))
+        : null;
+    try {
+      if (!cacheKey) return await execute(name, args);
+      const hit = searches.get(cacheKey);
+      if (hit && hit.until > Date.now()) return await hit.result;
+      const result = execute(name, args);
+      if (searches.size >= 200) searches.delete(searches.keys().next().value!);
+      searches.set(cacheKey, { until: Date.now() + 60000, result });
+      try {
+        return await result;
+      } catch (error) {
+        searches.delete(cacheKey);
+        throw error;
+      }
+    } catch (error) {
+      if (
+        error instanceof ProviderError &&
+        error.code === "PROVIDER_RATE_LIMITED"
+      ) {
+        if (cooldowns.size >= 2000)
+          cooldowns.delete(cooldowns.keys().next().value!);
+        cooldowns.set(
+          key,
+          Math.max(cooldowns.get(key) ?? 0, Date.now() + error.retryAfterMs),
+        );
+      }
+      throw error;
     }
   };
 }

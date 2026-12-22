@@ -47,11 +47,27 @@ export function cartState(cart: any): "populated" | "empty" | "unknown" {
     return "empty";
   return "unknown";
 }
-// Combine raw cart detection with the parser's empty-by-omission marker.
-export function cartStatus(response: any): "populated" | "empty" | "unknown" {
-  const state = cartState(response?.data);
-  if (state === "unknown" && response?.emptyCandidate === true) return "empty";
-  return state;
+// A delivery ID or payment echo alone says nothing about cart contents.
+export function cartStatus(response: any) {
+  return cartState(response?.data);
+}
+export function canCheckEmpty(c: any) {
+  return (
+    cartState(c) === "unknown" &&
+    c.isEmpty !== false &&
+    c.is_empty !== false &&
+    [c.items, c.cartItems, c.cart_items, c.lineItems].every(
+      (x) => x == null || (Array.isArray(x) && !x.length),
+    ) &&
+    [
+      c.item_count,
+      c.itemCount,
+      c.total_items,
+      c.pricing?.to_pay,
+      c.pricing?.toPay,
+      c.pricing?.item_total,
+    ].every((x) => x == null || Number(x) === 0)
+  );
 }
 // Compare canonical selections: item IDs, quantities, stock and customizations.
 // Display names and presentation fields can change without changing the order.
@@ -62,7 +78,9 @@ export function selectionsMatch(
   const items = Array.isArray(cart?.items) ? cart.items : undefined;
   if (!items || items.length !== expected.length) return false;
   return expected.every((item) => {
-    const rows = items.filter((r: any) => r?.menu_item_id === item.menu_item_id);
+    const rows = items.filter(
+      (r: any) => r?.menu_item_id === item.menu_item_id,
+    );
     if (rows.length !== 1) return false;
     const row = rows[0];
     return (
@@ -111,6 +129,7 @@ export function cartPreview(
   const returnedId = current.addressId;
   const addressUnknown = returnedId == null || returnedId === "";
   return {
+    canCheckEmpty: canCheckEmpty(c),
     address: typeof address === "string" ? address : undefined,
     addressUnmapped: !addressUnknown && !address,
     addressUnknown,

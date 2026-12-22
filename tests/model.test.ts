@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allocate, Issue, price, quantities, type State } from "../lib/model";
-import { dishes, parseSse, unwrap, ProviderError, session } from "../lib/swiggy";
+import {
+  dishes,
+  parseSse,
+  unwrap,
+  ProviderError,
+  session,
+} from "../lib/swiggy";
 import {
   addressStatus,
   cartPreview,
@@ -199,8 +205,7 @@ test("cart parser handles alternate nesting and metadata-only empty responses", 
     "get_food_cart",
   );
   assert.equal(empty.addressId, "stale");
-  assert.equal(empty.emptyCandidate, true);
-  assert.equal(cartStatus(empty), "empty");
+  assert.equal(cartStatus(empty), "unknown");
   const odd = unwrap(
     {
       structuredContent: {
@@ -264,7 +269,11 @@ test("canonical cart comparison ignores display names and customizations differ"
   );
   assert.equal(
     selectionsMatch(
-      { items: [{ menu_item_id: "i", quantity: 2, subtotal: 40, in_stock: false }] },
+      {
+        items: [
+          { menu_item_id: "i", quantity: 2, subtotal: 40, in_stock: false },
+        ],
+      },
       expected,
     ),
     false,
@@ -294,7 +303,9 @@ test("bill uses live cart total and never treats an unavailable COD flag as cash
     label: "wing",
     restaurant: "k",
     kitchen: "kitchen",
-    menu: [{ id: "i", name: "meal", price: 2000, section: "all", available: true }],
+    menu: [
+      { id: "i", name: "meal", price: 2000, section: "all", available: true },
+    ],
     next: null,
     addressId: "a",
     address: "Gate A",
@@ -338,4 +349,69 @@ test("bill uses live cart total and never treats an unavailable COD flag as cash
       }),
     /positive total of at most/,
   );
+});
+test("gateway pauses persist across requests, respect long Retry-After and isolate accounts", async () => {
+  const original = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async () => {
+    n++;
+    return new Response(null, {
+      status: 429,
+      headers: { "Retry-After": "125" },
+    });
+  };
+  try {
+    for (const token of ["one", "one", "two"]) {
+      await assert.rejects(
+        session(token)("get_addresses"),
+        (e: any) =>
+          e.code === "PROVIDER_RATE_LIMITED" && e.retryAfterMs > 120000,
+      );
+    }
+    assert.equal(n, 2);
+    for (const payload of [
+      { isError: true, content: [{ text: "Swiggy limit reached" }] },
+      {
+        structuredContent: {
+          success: true,
+          data: { addressId: "x", data: { result: "Rate limit exceeded" } },
+        },
+      },
+    ]) {
+      assert.throws(
+        () => unwrap(payload, "get_food_cart"),
+        (e: any) => e.code === "PROVIDER_RATE_LIMITED",
+      );
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+test("parallel searches share a handshake and result, fresh carts never use that cache", async () => {
+  const original = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = async (_, init) => {
+    const b = JSON.parse(String(init?.body));
+    calls.push(b.params.name ?? b.method);
+    return Response.json({
+      result: { structuredContent: { data: { items: [] } } },
+    });
+  };
+  try {
+    const call = () =>
+      session("fresh")("search_restaurants", { query: "rice" });
+    await Promise.all([call(), call()]);
+    await call();
+    await session("fresh")("get_food_cart");
+    await session("fresh")("get_food_cart");
+    assert.deepEqual(calls, [
+      "initialize",
+      "notifications/initialized",
+      "search_restaurants",
+      "get_food_cart",
+      "get_food_cart",
+    ]);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
