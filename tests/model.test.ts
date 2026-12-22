@@ -60,6 +60,8 @@ import { cartState } from "../lib/cart";
 test("empty messages, numeric strings and ambiguous responses", () => {
   for (const payload of [
     { result: "Your food cart is empty." },
+    { result: "Your cart is currently empty. Add items to get started!" },
+    { cartItems: [] },
     { itemCount: "0", pricing: { to_pay: "0.00" } },
     { items: [], item_count: "0" },
     { status: "CART_EMPTY" },
@@ -71,6 +73,7 @@ test("empty messages, numeric strings and ambiguous responses", () => {
     { item_count: 1 },
     { items: [], pricing: { to_pay: 200 } },
     { items: [], cartItems: [{}] },
+    { items: [], isEmpty: false },
     { result: "service error" },
   ])
     assert.equal(cartState(data), "unknown");

@@ -65,3 +65,7 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Verify the saved destination before sync, allow a verified empty cart to switch address, and require replacement consent for other carts. Keep the final bill and payment address checks.
 - [x] Add host-only address reselection to existing rooms, preserve items and invalidate old bills. Production build, seven tests and Chromium flows at 390 and 1280 px passed with simulated MCP responses.
 - [ ] Verify against the host's live Swiggy session. No external cart mutation or order was performed during testing.
+
+## Host cart comparison
+- [x] Show saved destination and item details returned by Swiggy to the host during conflicts. Keep these fields out of shared storage.
+- [x] Check empty list variants, conflicting signals and explicit replacement at a different address. Production build, seven tests with local Postgres and mobile and desktop browser flows passed using simulated Swiggy responses.

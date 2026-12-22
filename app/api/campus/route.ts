@@ -40,7 +40,10 @@ export async function POST(req: Request) {
     return reply(await run(uid, b, session(token)));
   } catch (e) {
     if (e instanceof CartConflict)
-      return reply({ error: e.message, cartConflict: e.fingerprint }, 409);
+      return reply(
+        { error: e.message, cartConflict: e.fingerprint, preview: e.preview },
+        409,
+      );
     if (e instanceof Issue || e instanceof ZodError)
       return reply(
         {

@@ -1,4 +1,4 @@
-import { CartConflict, cartState, fingerprint } from "./cart";
+import { CartConflict, cartPreview, cartState, fingerprint } from "./cart";
 import { hostelKey, metres } from "./location";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type CampusRoom } from "@prisma/client";
@@ -322,7 +322,8 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   const cart = async () =>
     foodCart(await call("get_food_cart", { addressId, restaurantName }));
   async function checkSavedAddress() {
-    const current = (await addresses()).find((a: any) => a.id === addressId);
+    const saved = await addresses();
+    const current = saved.find((a: any) => a.id === addressId);
     check(
       current?.address,
       "This room’s saved address is no longer in your Swiggy account. Choose a delivery address again.",
@@ -331,6 +332,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       addressLine(current.address) === addressLine(s.address),
       "The saved delivery details changed. Choose the updated address to confirm it.",
     );
+    return saved;
   }
   if (op === "delivery") {
     check(
@@ -418,7 +420,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   }
   if (op === "review" && ["open", "review"].includes(s.phase)) {
     check(cartItems.length && b.confirm === true, "Confirm cart sync first.");
-    await checkSavedAddress();
+    const saved = await checkSavedAddress();
     const before = await cart();
     const status = cartState(before.data);
     const key = fingerprint(row.id, row.revision, u, before);
@@ -431,10 +433,11 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     // Empty carts can retain the previous delivery address. Bind the first
     // update to the verified room address, then require a fresh matching quote.
     const different = before.addressId && before.addressId !== addressId;
+    const mismatch = (message: string) =>
+      new CartConflict(message, key, cartPreview(before, saved));
     if (different && status !== "empty" && !replace) {
-      throw new CartConflict(
-        "The existing Swiggy cart points to another address. Keep it or explicitly replace it for the room’s delivery address.",
-        key,
+      throw mismatch(
+        "Swiggy returned another address. Nothing has been cleared.",
       );
     }
     if (status === "populated" && !different) {
@@ -449,17 +452,13 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
         )
           throw err;
         if (!replace)
-          throw new CartConflict(
-            "Swiggy cart differs from your selection. Keep it or replace its contents with this order.",
-            key,
+          throw mismatch(
+            "Swiggy cart differs from your selection. Nothing has been cleared.",
           );
       }
     }
     if (status === "unknown" && !replace)
-      throw new CartConflict(
-        "Swiggy didn’t report whether your cart is empty. Check it in Swiggy before choosing to replace it.",
-        key,
-      );
+      throw mismatch("Swiggy could not confirm an empty cart.");
     s.phase = "review";
     delete s.bill;
     await commit();

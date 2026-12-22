@@ -18,7 +18,7 @@ with sync_playwright() as pw:
                 room.update(mode=data['mode'],pin=data.get('pin'))
             if op=='change': room['lines']=[dict(id='d',user='test-user',qty=1)]
             if op=='review' and width==390 and not data.get('replace'):
-                route.fulfill(status=409,json={'error':'Unknown cart','cartConflict':'test'})
+                route.fulfill(status=409,json={'error':'Unknown cart','cartConflict':'test','preview':{'address':'Old gate','items':['2 × Previous dish']}})
                 return
             if op=='review':
                 if width==390:assert data.get('fingerprint')=='test'
@@ -66,6 +66,9 @@ with sync_playwright() as pw:
         page.get_by_text('Confirm delivery address').click()
         page.get_by_text('Sync and review').click()
         if width==390:
+            expect(page.get_by_text('Old gate')).to_be_visible()
+            expect(page.get_by_text('2 × Previous dish')).to_be_visible()
+            expect(page.get_by_role('dialog').get_by_text('Test gate',exact=True)).to_be_visible()
             page.get_by_text('Replace existing items…').click()
             page.get_by_text('Clear and sync').click()
         page.get_by_text('Place order · ₹25').click()

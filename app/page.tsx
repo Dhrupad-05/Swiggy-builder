@@ -186,7 +186,13 @@ export default function Home() {
       S("Delivery address");
     });
   }
-  const [conflict, setConflict] = useState("");
+  const [conflict, setConflict] = useState<{
+    key: string;
+    reason: string;
+    address?: string;
+    restaurant?: string;
+    items: string[];
+  }>();
   const version = useRef(0);
   useEffect(() => {
     theme(
@@ -291,8 +297,14 @@ export default function Home() {
     const d = await r.json();
     if (!r.ok) {
       if (op === "review" && d.cartConflict) {
-        setConflict(d.cartConflict);
+        setConflict({
+          ...d.preview,
+          key: d.cartConflict,
+          reason: d.error,
+          items: d.preview?.items ?? [],
+        });
         S("Check Swiggy cart");
+        return null;
       }
       if (d.error?.includes("Reconnect Swiggy")) {
         C(false);
@@ -555,6 +567,7 @@ export default function Home() {
     void task(async () => {
       try {
         const r = await api(op, args);
+        if (op === "review" && r === null) return;
         V(r);
         S("");
         P(false);
@@ -1405,6 +1418,7 @@ export default function Home() {
       )}
       {sheet && (
         <Sheet
+          key={sheet}
           title={sheet}
           close={() => {
             S("");
@@ -1764,7 +1778,7 @@ export default function Home() {
                     V(r);
                     D(choice.id);
                     sessionStorage.setItem("address-" + uid, choice.id);
-                    setConflict("");
+                    setConflict(undefined);
                     S(r.lines.length ? "Review cart" : "");
                   })
                 }
@@ -1773,24 +1787,39 @@ export default function Home() {
               </button>
             </>
           )}
-          {sheet === "Check Swiggy cart" && room && (
+          {sheet === "Check Swiggy cart" && room?.host && conflict && (
             <>
-              <h3>{room.kitchen}</h3>
+              <p role="status">{conflict.reason}</p>
+              <section className="cart-compare">
+                <strong>
+                  Current Swiggy cart{" "}
+                  {conflict.restaurant && " · " + conflict.restaurant}
+                </strong>
+                <span>{conflict.address || "Address unavailable"}</span>
+                {conflict.items.length ? (
+                  conflict.items.map((item, i) => <small key={i}>{item}</small>)
+                ) : (
+                  <small>
+                    Items unavailable. Check your cart in Swiggy before
+                    replacing it.
+                  </small>
+                )}
+              </section>
+              <section className="cart-compare destination">
+                <strong>New cart · {room.kitchen}</strong>
+                <span>{room.address}</span>
+                {room.lines.map((l) => (
+                  <small key={l.user + l.id}>
+                    {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
+                  </small>
+                ))}
+                <button className="text" disabled={busy} onClick={editAddress}>
+                  Change delivery address
+                </button>
+              </section>
               <p>
-                Deliver to <strong>{room.address}</strong>
-              </p>
-              <button className="text" disabled={busy} onClick={editAddress}>
-                Change delivery address
-              </button>
-              {room.lines.map((l) => (
-                <small key={l.user + l.id}>
-                  {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
-                </small>
-              ))}
-              <p>
-                Clearing removes all existing items from your real Swiggy Food
-                cart, even if adding these items fails. This won’t place an
-                order.
+                To keep your items, finish that order in Swiggy first. If your
+                cart is already empty, check again.
               </p>
               <button
                 disabled={busy}
@@ -1811,13 +1840,13 @@ export default function Home() {
               </button>
             </>
           )}
-          {sheet === "Replace Swiggy cart?" && (
+          {sheet === "Replace Swiggy cart?" && room?.host && conflict && (
             <>
               <p>
                 This permanently clears the current Swiggy Food cart and syncs
                 the items from {room?.kitchen} for{" "}
-                <strong>{room?.address}</strong>. Only continue if you’re
-                willing to lose the previous items.
+                <strong>{room?.address}</strong>. The old items will be lost
+                even if sync fails. This won’t place an order.
               </p>
               <button
                 disabled={busy}
@@ -1836,7 +1865,7 @@ export default function Home() {
                   action("review", {
                     confirm: true,
                     replace: true,
-                    fingerprint: conflict,
+                    fingerprint: conflict.key,
                   });
                 }}
               >

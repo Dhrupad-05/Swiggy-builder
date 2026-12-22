@@ -156,10 +156,20 @@ test(
         );
 
         preflight = {
-          addressId: "other",
-          data: { items: [{ name: "previous" }] },
+          addressId: "b",
+          data: { items: [{ name: "previous", quantity: 2 }] },
         };
-        await assert.rejects(review(), /another address/);
+        const previous = preflight;
+        await assert.rejects(review(), (e: any) => {
+          assert.match(e.message, /another address/);
+          assert.equal(e.preview.address, "other gate");
+          assert.deepEqual(e.preview.items, ["2 × previous"]);
+          fingerprint = e.fingerprint;
+          return true;
+        });
+        assert.ok(
+          !JSON.stringify(await host("room", { id })).includes("other gate"),
+        );
         savedLine = "new gate";
         await assert.rejects(review(), /details changed/);
         savedLine = "  GATE  ";
@@ -170,8 +180,8 @@ test(
         assert.equal(syncs, 0);
         assert.equal((await host("room", { id })).phase, "open");
         preflight = ambiguous
-          ? { data: { item_count: 1 } }
-          : { addressId: "previous", data: { items: [], item_count: 0 } };
+          ? previous
+          : { addressId: "previous", data: { cart_items: [], item_count: 0 } };
         r = ambiguous ? await reset() : await review();
         assert.equal(clears, ambiguous ? 1 : 0);
         r = await review();

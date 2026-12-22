@@ -1355,3 +1355,23 @@ dialog:has(.campus-map) > .row {
 .pinmap .leaflet-control-scale-line {
   font-size: 10px;
 }
+
+.cart-compare {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.cart-compare.destination {
+  border-color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 6%, transparent);
+}
+.cart-compare span {
+  font-size: 14px;
+}
+.cart-compare small {
+  color: var(--muted);
+}
