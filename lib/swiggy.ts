@@ -126,7 +126,7 @@ async function post(
     const retryAfterMs =
       Number.isFinite(header) && header > 0
         ? Math.min(header * 1000, 15000)
-        : 3000;
+        : 0;
     throw new ProviderError(
       "Swiggy is busy. Wait a minute and try again.",
       "PROVIDER_RATE_LIMITED",
@@ -433,8 +433,23 @@ const READ_TOOLS = new Set([
   "get_food_delivery_status",
   "track_food_order",
 ]);
+// One initialize handshake per signed-in user token, not per API request.
+const initialized = ((globalThis as any).campusMcpSessions ??=
+  new Map<string, number>()) as Map<string, number>;
+function tokenKey(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+function rememberSession(token: string) {
+  const now = Date.now();
+  if (initialized.size > 1000) {
+    for (const [key, at] of initialized)
+      if (now - at > 24 * 60 * 60 * 1000) initialized.delete(key);
+  }
+  initialized.set(tokenKey(token), now);
+  if (initialized.size > 1000) initialized.delete(initialized.keys().next().value!);
+}
 export function session(token?: string) {
-  let ready = false,
+  let ready = !!token && initialized.has(tokenKey(token)),
     id = 0;
   async function rpc(
     method: string,
@@ -450,11 +465,46 @@ export function session(token?: string) {
       timeoutMs,
     );
     if (notify) return;
+    if (response?.error) {
+      const code = Number(response.error.code),
+        message = String(response.error.message || "").slice(0, 200);
+      const retryHeader = Number(
+        response.error.data?.retryAfter ?? response.error.data?.retry_after,
+      );
+      const retryAfterMs =
+        Number.isFinite(retryHeader) && retryHeader > 0
+          ? Math.min(retryHeader * 1000, 15000)
+          : 0;
+      if (code === -32001)
+        throw new ProviderError(
+          "Reconnect Swiggy to continue.",
+          "SWIGGY_RECONNECT_REQUIRED",
+        );
+      if (
+        code === -32000 &&
+        /too many|rate.?limit|busy|try (again )?later/i.test(message)
+      )
+        throw new ProviderError(
+          "Swiggy is busy. Wait a minute and try again.",
+          "PROVIDER_RATE_LIMITED",
+          true,
+          retryAfterMs,
+        );
+      if (code === -32603 || /timeout/i.test(message))
+        throw new ProviderError(
+          code === -32603
+            ? "Swiggy could not complete this request. Check your connection and try again."
+            : "Swiggy did not respond in time. Try again.",
+          code === -32603 ? "PROVIDER_UNAVAILABLE" : "PROVIDER_TIMEOUT",
+          true,
+        );
+      throw new Issue(
+        String(message || "Swiggy tool unavailable. Reconnect and try again."),
+      );
+    }
     check(
-      response?.result && !response.error,
-      String(
-        response?.error?.message || "Swiggy tool unavailable. Reconnect and try again.",
-      ).slice(0, 200),
+      response?.result,
+      "Swiggy tool unavailable. Reconnect and try again.",
     );
     return response.result;
   }
@@ -467,6 +517,7 @@ export function session(token?: string) {
       });
       await rpc("notifications/initialized", {}, true);
       ready = true;
+      if (token) rememberSession(token);
     }
     const timeoutMs = name === "place_food_order" ? 25000 : 15000;
     for (let attempt = 0; ; attempt++) {
@@ -482,6 +533,15 @@ export function session(token?: string) {
           e.transient &&
           attempt < 2
         ) {
+          if (e.code === "PROVIDER_RATE_LIMITED") {
+            // Do not hammer a gateway cap. Retry once only when the provider
+            // gives a short Retry-After; otherwise show the busy message now.
+            if (!e.retryAfterMs || e.retryAfterMs > 8000 || attempt > 0) throw e;
+            await new Promise((resolve) =>
+              setTimeout(resolve, e.retryAfterMs + Math.random() * 250),
+            );
+            continue;
+          }
           const wait = Math.min(
             (e.retryAfterMs || 400 * 2 ** attempt) + Math.random() * 250,
             10000,

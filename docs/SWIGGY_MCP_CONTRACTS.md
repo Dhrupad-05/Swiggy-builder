@@ -30,14 +30,15 @@ Unused tools (`create_address`, `delete_address`, `search_menu`, coupons, UPI/`c
 - ₹1,000 cart cap: bill validation rejects totals above 100000 paise (₹1,000) and amounts below 1 paise.
 - `place_food_order`: only `normalizedStatus === "success"`, a non-empty `orderId` and `status !== "PENDING_PAYMENT"` become `placed`. Anything else after submission becomes `uncertain` and is reconciled via `get_food_orders` with explicit host confirmation.
 - `get_food_delivery_status`: polling waits at least the returned `pollIntervalSec` (minimum 10 s) and stops on `delivered`, `cancelled` or `disabled`.
-- Session: one MCP session per request, initialized once per adapter instance, never shared across users. 401 maps to reconnect.
+- Session: one MCP initialize handshake per signed-in token, remembered in process memory and never shared across users. 401 maps to reconnect.
 
 ## Error classification
 
 | Case | Handling |
 | --- | --- |
 | HTTP 401 | `SWIGGY_RECONNECT_REQUIRED` (401 to client) |
-| HTTP 429 | `PROVIDER_RATE_LIMITED`, honours `Retry-After`, backoff for reads only |
+| HTTP 429 | `PROVIDER_RATE_LIMITED`, honours `Retry-After`; reads retry once only for a short header, otherwise the busy message is shown immediately |
+| JSON-RPC `-32000` busy/rate-limit | `PROVIDER_RATE_LIMITED` (same policy as HTTP 429) |
 | Timeout/abort | `PROVIDER_TIMEOUT`, retried for reads only |
 | Other non-2xx | `PROVIDER_UNAVAILABLE`, retried for reads only when 5xx |
 | Invalid JSON | `INVALID_RESPONSE` |

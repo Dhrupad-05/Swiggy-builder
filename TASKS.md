@@ -81,3 +81,8 @@ The local status route returned 200. Both provider connections redirected to Swi
 - [x] Verification: npm test (13 passed with disposable local PostgreSQL), npm run build, npm audit --omit=dev (0), npm run test:ui and test:student at 390 and 1280 px (Chrome, mocked API), npm run migrate on hosted DB.
 - [x] Documentation: docs/ENGINEERING_AUDIT.md, SWIGGY_MCP_CONTRACTS.md, CHECKOUT_STATE_MACHINE.md, DATABASE_AUDIT.md, SECURITY.md, TEST_REPORT.md, PERFORMANCE.md, DEPLOYMENT.md.
 - [ ] Live host Swiggy session: inspect real menu/bill/cart response, verify address rebind on the account, and confirm recovery email delivery. No real order or payment was placed in testing.
+
+## Swiggy MCP busy handling · 22 December 2026
+- [x] Reuse initialized MCP sessions per signed-in token instead of a new initialize handshake per API request.
+- [x] Map JSON-RPC -32000 busy/rate-limit errors to PROVIDER_RATE_LIMITED and stop automatic retry storms on 429 without a short Retry-After.
+- [x] Unit test session reuse and -32000 busy handling; transport is tested with a mocked fetch, not with a live Swiggy session.
