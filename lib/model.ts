@@ -34,6 +34,7 @@ export type State = {
     done: boolean;
     next: number;
   };
+  attempt?: { id: string; at: number };
   label: string;
   restaurant: string;
   kitchen: string;
@@ -43,7 +44,7 @@ export type State = {
   address: string;
   people: Record<string, string>;
   lines: Line[];
-  phase: "open" | "review" | "sending" | "placed" | "uncertain";
+  phase: "open" | "review" | "syncing" | "sending" | "placed" | "uncertain";
   bill?: Bill;
   order?: string;
   settled?: string[];
@@ -86,12 +87,13 @@ export function allocate(total: number, weights: Record<string, number>) {
   for (let i = 0; i < left; i++) result[ids[i]]++;
   return result;
 }
-function paise(n: number) {
+function paise(n: unknown) {
+  const value = Number(n);
   check(
-    Number.isFinite(n) && n >= 0 && n <= 100000,
+    Number.isFinite(value) && value >= 0 && value <= 100000,
     "Missing or invalid Swiggy price.",
   );
-  return Math.round(n * 100);
+  return Math.round(value * 100);
 }
 export function price(s: State, response: any): Bill {
   const cart = response?.data,
@@ -101,7 +103,8 @@ export function price(s: State, response: any): Bill {
   const mismatch =
     "Swiggy cart differs from this room. Check items in Swiggy before refreshing.";
   check(
-    response?.addressId === s.addressId &&
+    response?.addressId != null &&
+      String(response.addressId) === String(s.addressId) &&
       cart?.restaurant?.id === s.restaurant &&
       Array.isArray(items) &&
       items.length === expected.length &&
@@ -110,14 +113,17 @@ export function price(s: State, response: any): Bill {
   );
   const base: Record<string, number> = {};
   for (const item of expected) {
-    const row = items.find((r: any) => r.menu_item_id === item.menu_item_id);
+    const rows = items.filter(
+      (r: any) => r?.menu_item_id === item.menu_item_id,
+    );
+    const row = rows[0];
     check(
-      row &&
-        row.quantity === item.quantity &&
+      rows.length === 1 &&
+        row &&
+        Number(row.quantity) === item.quantity &&
         row.in_stock !== false &&
-        !row.variants?.length &&
-        !row.addons?.length &&
-        row.name === s.menu.find((d) => d.id === item.menu_item_id)?.name,
+        !(Array.isArray(row.variants) && row.variants.length) &&
+        !(Array.isArray(row.addons) && row.addons.length),
       mismatch,
     );
     const weights = Object.fromEntries(
@@ -144,19 +150,38 @@ export function price(s: State, response: any): Bill {
       : Object.fromEntries(
           Object.keys(base).map((id) => [id, base[id] + fees[id]]),
         );
-  const methods: string[] = response.availablePaymentMethods ?? [];
-  const options: any[] = response.paymentOptions?.allMethods ?? [];
-  const isCash = (x: string) => /^(cash|cod|cash on delivery)$/i.test(x);
-  const opt = options.find((o) => isCash(o.id) || isCash(o.displayName));
+  const methods: string[] = Array.isArray(response.availablePaymentMethods)
+    ? response.availablePaymentMethods
+    : [];
+  const options: any[] = Array.isArray(response.paymentOptions?.allMethods)
+    ? response.paymentOptions.allMethods
+    : [];
+  const isCash = (x: unknown) =>
+    /^(cash|cod|cash on delivery)$/i.test(String(x ?? "").trim());
   const cod = response.paymentOptions?.cod;
-  const paymentMethod = cod?.id || opt?.id || methods.find(isCash) || "";
-  const cash =
-    Boolean(paymentMethod) &&
-    (cod
-      ? cod.available === true
-      : opt
-        ? opt.enabled === true
-        : methods.some(isCash));
+  let paymentMethod = "";
+  let cash = false;
+  if (cod && typeof cod === "object") {
+    // Respect an explicit unavailable COD flag. Do not fall back to another method.
+    if (cod.available === true && typeof cod.id === "string" && cod.id.trim()) {
+      paymentMethod = cod.id;
+      cash = true;
+    }
+  } else {
+    const opt = options.find(
+      (o) => o && o.enabled !== false && (isCash(o.id) || isCash(o.displayName)),
+    );
+    if (opt && typeof opt.id === "string" && opt.id.trim()) {
+      paymentMethod = opt.id;
+      cash = true;
+    } else {
+      const named = methods.find(isCash);
+      if (named) {
+        paymentMethod = named;
+        cash = true;
+      }
+    }
+  }
   return {
     total,
     base: sum,
@@ -167,7 +192,10 @@ export function price(s: State, response: any): Bill {
     paymentMethod,
     methods: methods.length
       ? methods
-      : options.filter((x) => x.enabled).map((x) => x.displayName || x.id),
+      : options
+          .filter((x) => x?.enabled !== false)
+          .map((x) => x?.displayName || x?.id)
+          .filter(Boolean),
     cartId: cart.cart_id,
   };
 }

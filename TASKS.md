@@ -69,3 +69,15 @@ The local status route returned 200. Both provider connections redirected to Swi
 ## Host cart comparison
 - [x] Show saved destination and item details returned by Swiggy to the host during conflicts. Keep these fields out of shared storage.
 - [x] Check empty list variants, conflicting signals and explicit replacement at a different address. Production build, seven tests with local Postgres and mobile and desktop browser flows passed using simulated Swiggy responses.
+
+## Checkout recovery and audit hardening · 22 December 2026
+- [x] Audit repo, Swiggy MCP docs and live Supabase catalog; baseline tests (5 pass, 2 skip), build and audit clean.
+- [x] Fix checkout address conflict: canonical item match, address-only conflict type, non-destructive address rebind via update_food_cart, read-back verification, strict cart-address requirement (payment-options echo is not proof).
+- [x] Claim room revision before external cart mutations; preserve items on partial clear/add failure; durable attempt metadata and explicit host reconciliation for uncertain orders.
+- [x] Harden MCP adapter (JSON/SSE, typed errors, read-only bounded retry, Retry-After, timeouts) and API (body limit, rate limit, request IDs, stable codes, error logging).
+- [x] Redesign conflict sheet with equal cards, full addresses, address-specific recovery, disabled duplicate actions; add independent loading states and route loading/error/not-found pages.
+- [x] Add metadata, icon and robots noindex/disallow-all; keep SEO indexing off per competition rules.
+- [x] Supabase: applied additive migration revoking trigger EXECUTE from PUBLIC/anon/authenticated and adding closes/updated indexes; verified on hosted and fresh local PostgreSQL. Existing 4 rooms and 2 signals preserved.
+- [x] Verification: npm test (13 passed with disposable local PostgreSQL), npm run build, npm audit --omit=dev (0), npm run test:ui and test:student at 390 and 1280 px (Chrome, mocked API), npm run migrate on hosted DB.
+- [x] Documentation: docs/ENGINEERING_AUDIT.md, SWIGGY_MCP_CONTRACTS.md, CHECKOUT_STATE_MACHINE.md, DATABASE_AUDIT.md, SECURITY.md, TEST_REPORT.md, PERFORMANCE.md, DEPLOYMENT.md.
+- [ ] Live host Swiggy session: inspect real menu/bill/cart response, verify address rebind on the account, and confirm recovery email delivery. No real order or payment was placed in testing.

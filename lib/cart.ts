@@ -10,6 +10,7 @@ export function emptyMessage(value: unknown) {
   );
 }
 export function cartState(cart: any): "populated" | "empty" | "unknown" {
+  if (!cart || typeof cart !== "object") return "unknown";
   const { items, pricing } = cart;
   if (Array.isArray(items) && items.length) return "populated";
   if (items != null && !Array.isArray(items)) return "unknown";
@@ -46,18 +47,67 @@ export function cartState(cart: any): "populated" | "empty" | "unknown" {
     return "empty";
   return "unknown";
 }
+// Compare canonical selections: item IDs, quantities, stock and customizations.
+// Display names and presentation fields can change without changing the order.
+export function selectionsMatch(
+  cart: any,
+  expected: { menu_item_id: string; quantity: number }[],
+) {
+  const items = Array.isArray(cart?.items) ? cart.items : undefined;
+  if (!items || items.length !== expected.length) return false;
+  return expected.every((item) => {
+    const rows = items.filter((r: any) => r?.menu_item_id === item.menu_item_id);
+    if (rows.length !== 1) return false;
+    const row = rows[0];
+    return (
+      Number(row.quantity) === item.quantity &&
+      row.in_stock !== false &&
+      !(Array.isArray(row.variants) && row.variants.length) &&
+      !(Array.isArray(row.addons) && row.addons.length) &&
+      Number.isFinite(Number(row.subtotal))
+    );
+  });
+}
+export type AddressCheck = {
+  state: "match" | "different" | "unknown";
+  label?: string;
+  unmapped?: boolean;
+};
+// Keep the requested room address and the cart's returned address separate.
+// An ID that is not in the saved list is "different and unmapped", not "unknown".
+export function addressStatus(
+  current: any,
+  saved: { id: string; address: string }[],
+  selected: string,
+): AddressCheck {
+  const id = current?.addressId;
+  if (id == null || id === "") return { state: "unknown" };
+  if (String(id) === String(selected)) return { state: "match" };
+  const found = saved.find((a) => String(a.id) === String(id));
+  return {
+    state: "different",
+    label: found?.address,
+    unmapped: !found,
+  };
+}
 // Return only display fields to the authenticated host. Never store these in the room.
 export function cartPreview(
   current: any,
   saved: { id: string; address: string }[],
 ) {
-  const c = current.data;
+  const c = current.data ?? {};
   const lines = [c.items, c.cartItems, c.cart_items, c.lineItems].find(
     (x) => Array.isArray(x) && x.length,
   );
-  const address = saved.find((a) => a.id === current.addressId)?.address;
+  const address = saved.find(
+    (a) => String(a.id) === String(current.addressId),
+  )?.address;
+  const returnedId = current.addressId;
+  const addressUnknown = returnedId == null || returnedId === "";
   return {
     address: typeof address === "string" ? address : undefined,
+    addressUnmapped: !addressUnknown && !address,
+    addressUnknown,
     restaurant:
       typeof c.restaurant?.name === "string" ? c.restaurant.name : undefined,
     items: (lines || []).map((i: any) => {
@@ -69,11 +119,14 @@ export function cartPreview(
     }) as string[],
   };
 }
+export type ConflictKind = "address" | "items" | "unknown";
 export class CartConflict extends Issue {
   constructor(
     message: string,
     readonly fingerprint: string,
     readonly preview: ReturnType<typeof cartPreview>,
+    readonly kind: ConflictKind = "items",
+    readonly canSyncAddress = false,
   ) {
     super(message);
   }
@@ -86,7 +139,7 @@ export function fingerprint(
   host: string,
   current: any,
 ) {
-  const c = current.data;
+  const c = current.data ?? {};
   return createHash("sha256")
     .update(
       JSON.stringify([

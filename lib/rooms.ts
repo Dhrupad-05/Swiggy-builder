@@ -1,4 +1,12 @@
-import { CartConflict, cartPreview, cartState, fingerprint } from "./cart";
+import {
+  CartConflict,
+  addressStatus,
+  cartPreview,
+  cartState,
+  fingerprint,
+  selectionsMatch,
+  type ConflictKind,
+} from "./cart";
 import { hostelKey, metres } from "./location";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type CampusRoom } from "@prisma/client";
@@ -58,17 +66,25 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     const rows = [];
     for (let page = 1; page <= 10; page++) {
       const a = await call("get_addresses", { page });
+      check(
+        a && Array.isArray(a.addresses),
+        "Swiggy returned an unreadable address list. Try again.",
+      );
       rows.push(...a.addresses);
       if (!a.pagination?.hasMore) break;
     }
-    return rows.map((d: any) => ({
-      id:
-        typeof d.id === "number" && Number.isSafeInteger(d.id)
-          ? String(d.id)
-          : d.id,
-      address: d.addressLine,
-      tag: d.addressTag || d.addressCategory,
-    }));
+    return rows.flatMap((d: any) => {
+      if (!d || d.id == null) return [];
+      if (typeof d.id !== "string" && !Number.isSafeInteger(d.id)) return [];
+      if (typeof d.addressLine !== "string" || !d.addressLine.trim()) return [];
+      return [
+        {
+          id: String(d.id),
+          address: d.addressLine,
+          tag: d.addressTag || d.addressCategory,
+        },
+      ];
+    });
   }
   if (op === "addresses") return addresses();
   if (op === "search" || op === "nearby") {
@@ -76,8 +92,18 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       ? pinSchema.parse(b.pin)
       : { addressId: id.parse(b.addressId) };
     const offset = z.number().int().nonnegative().default(0).parse(b.offset);
-    const find = async (query: string) =>
-      call("search_restaurants", { ...location, query, offset });
+    const find = async (query: string) => {
+      const page = await call("search_restaurants", {
+        ...location,
+        query,
+        offset,
+      });
+      check(
+        page && Array.isArray(page.restaurants),
+        "Swiggy returned unreadable search results. Try again.",
+      );
+      return page;
+    };
     // Search requires a nonempty cuisine or restaurant. Merge, deduplicate and rank actual matches.
     const pages =
       op === "nearby"
@@ -95,7 +121,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     const unique = new Map<string, any>();
     for (const page of pages)
       for (const k of page.restaurants ?? []) {
-        if (k.id && k.availabilityStatus === "OPEN") unique.set(k.id, k);
+        if (k?.id && k.availabilityStatus === "OPEN") unique.set(k.id, k);
       }
     const results = [...unique.values()];
     if (op === "nearby")
@@ -149,6 +175,10 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       addressId: id.parse(b.addressId),
       orderCount: 5,
     });
+    check(
+      history && Array.isArray(history.orders),
+      "Swiggy returned unreadable order history. Try again.",
+    );
     return history.orders.map((o: any) => ({
       id: o.orderId,
       name: o.restaurantName,
@@ -199,7 +229,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       pageSize: 8,
     });
     check(
-      m.restaurant?.id === restaurant && m.restaurant.isOpen !== false,
+      m?.restaurant?.id === restaurant && m.restaurant.isOpen !== false,
       "This kitchen is unavailable.",
     );
     if (mode === "hostel")
@@ -319,8 +349,12 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
   check(host, "Only the host can do that.");
   check(row.revision === b.revision, conflict);
   const { addressId, restaurant: restaurantId, kitchen: restaurantName } = s;
+  const staleSync =
+    s.phase === "syncing" && Date.now() - row.updated.getTime() > 60000;
   const cart = async () =>
-    foodCart(await call("get_food_cart", { addressId, restaurantName }));
+    foodCart(
+      await call("get_food_cart", { addressId, restaurantName }),
+    );
   async function checkSavedAddress() {
     const saved = await addresses();
     const current = saved.find((a: any) => a.id === addressId);
@@ -352,7 +386,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       pageSize: 8,
     });
     check(
-      menu.restaurant?.id === restaurantId && menu.restaurant.isOpen !== false,
+      menu?.restaurant?.id === restaurantId && menu.restaurant.isOpen !== false,
       "This restaurant is unavailable at the selected address.",
     );
     s.addressId = selected;
@@ -360,20 +394,21 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     delete s.bill;
     return commit();
   }
+  // A bill is verified only when the cart itself returns the selected address.
+  // get_payment_options echoes the requested addressId, so its value alone is
+  // not proof that the cart belongs to that address.
   async function confirmAddress(current: ReturnType<typeof foodCart>) {
     check(
-      !current.addressId || current.addressId === addressId,
-      "Swiggy returned a bill for a different address. Nothing was ordered. Check the address and sync again.",
+      current.addressId != null && String(current.addressId) === addressId,
+      current.addressId == null
+        ? "Swiggy did not return a delivery address for this bill. Nothing was ordered. Reconnect Swiggy and review again."
+        : "Swiggy returned a bill for a different address. Nothing was ordered. Check the address and sync again.",
     );
     const payments = await call("get_payment_options", { addressId });
-    const paymentAddress = payments.addressId ?? payments.address_id;
+    const paymentAddress = payments?.addressId ?? payments?.address_id;
     check(
       paymentAddress == null || String(paymentAddress) === addressId,
       "Swiggy payment options refer to a different address. Nothing was ordered. Refresh the bill before paying.",
-    );
-    check(
-      current.addressId || String(paymentAddress) === addressId,
-      "Swiggy did not return a delivery address for this bill. Reconnect Swiggy and review again.",
     );
     return price(s, { ...current, addressId, paymentOptions: payments });
   }
@@ -398,7 +433,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     if (s.tracking && (s.tracking.done || s.tracking.next > Date.now()))
       return view(row, u);
     const t = await call("get_food_delivery_status", { orderId: s.order });
-    check(t.orderId === s.order, "Swiggy returned a different order.");
+    check(t?.orderId === s.order, "Swiggy returned a different order.");
     const now = Date.now();
     s.tracking = {
       status: t.cancelled
@@ -418,68 +453,248 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     delete s.bill;
     return commit();
   }
-  if (op === "review" && ["open", "review"].includes(s.phase)) {
+  if (op === "reconcile" && ["sending", "uncertain"].includes(s.phase)) {
+    const saved = await addresses();
+    const aid =
+      saved.find((a: any) => a.id === addressId)?.id ?? saved[0]?.id;
+    check(aid, "Add a saved Swiggy address before checking orders.");
+    const history = await call("get_food_orders", {
+      addressId: aid,
+      activeOnly: false,
+      orderCount: 10,
+    });
+    check(
+      history && Array.isArray(history.orders),
+      "Swiggy returned unreadable order history. Try again.",
+    );
+    const since = (s.attempt?.at ?? row.updated.getTime()) - 10 * 60000;
+    const candidates = history.orders
+      .filter((o: any) => o?.orderId)
+      .filter((o: any) => {
+        const time = Date.parse(o.orderedTime);
+        return !Number.isFinite(time) || time >= since;
+      })
+      .map((o: any) => ({
+        id: String(o.orderId),
+        name: o.restaurantName,
+        status: o.orderDeliveryStatus || o.orderStatus,
+        total: o.orderTotal,
+        time: o.orderedTime,
+        restaurantId: o.restaurantId,
+      }));
+    if (b.orderId == null) return { candidates };
+    check(b.confirm === true, "Confirm the matching order first.");
+    const match = candidates.find((o: any) => o.id === String(b.orderId));
+    check(match, "That order is not in the recent Swiggy history.");
+    check(
+      !match.restaurantId || match.restaurantId === restaurantId,
+      "That order is for another restaurant.",
+    );
+    s.phase = "placed";
+    s.order = match.id;
+    return commit();
+  }
+  if (
+    op === "review" &&
+    (["open", "review"].includes(s.phase) || staleSync)
+  ) {
     check(cartItems.length && b.confirm === true, "Confirm cart sync first.");
+    const restorePhase: "open" | "review" =
+      s.phase === "review" && !staleSync ? "review" : "open";
     const saved = await checkSavedAddress();
     const before = await cart();
     const status = cartState(before.data);
     const key = fingerprint(row.id, row.revision, u, before);
     const replace = b.replace === true;
+    const fixAddress = b.addressSync === true;
     if (replace)
       check(
         b.fingerprint === key,
         "This cart changed. Check it again before clearing anything.",
       );
-    // Empty carts can retain the previous delivery address. Bind the first
-    // update to the verified room address, then require a fresh matching quote.
-    const different = before.addressId && before.addressId !== addressId;
-    const mismatch = (message: string) =>
-      new CartConflict(message, key, cartPreview(before, saved));
-    if (different && status !== "empty" && !replace) {
-      throw mismatch(
-        "Swiggy returned another address. Nothing has been cleared.",
+    if (fixAddress)
+      check(
+        b.fingerprint === key,
+        "This cart changed. Check it again before syncing the address.",
       );
-    }
-    if (status === "populated" && !different) {
+    const addr = addressStatus(before, saved, addressId);
+    const mismatch = (
+      message: string,
+      kind: ConflictKind,
+      canSyncAddress = false,
+    ) => new CartConflict(message, key, cartPreview(before, saved), kind, canSyncAddress);
+    const restaurantMatches =
+      !before.data?.restaurant?.id ||
+      before.data.restaurant.id === restaurantId;
+    const itemsMatch =
+      status === "populated" &&
+      restaurantMatches &&
+      selectionsMatch(before.data, cartItems);
+
+    // Claim the room revision before any external cart mutation. Only one
+    // request can hold the "syncing" state, so member edits and other host
+    // requests fail with a conflict instead of racing the Swiggy cart.
+    const claim = async () => {
+      const previous = s.phase;
+      s.phase = "syncing";
+      delete s.bill;
+      const update = await db.updateMany({
+        where: { id: row!.id, revision: row!.revision },
+        data: {
+          revision: { increment: 1 },
+          state: s,
+          members: Object.keys(s.people),
+        },
+      });
+      check(update.count === 1, conflict);
+      row = { ...row!, state: s, revision: row!.revision + 1 };
+      return previous;
+    };
+    const abort = async (
+      previous: string,
+      error: unknown,
+      cleared: boolean,
+      updated: boolean,
+    ) => {
+      s.phase = previous as State["phase"];
+      delete s.bill;
+      try {
+        const done = await db.updateMany({
+          where: { id: row!.id, revision: row!.revision },
+          data: {
+            revision: { increment: 1 },
+            state: s,
+            members: Object.keys(s.people),
+          },
+        });
+        if (done.count === 1)
+          row = { ...row!, state: s, revision: row!.revision + 1 };
+      } catch {}
+      if (error instanceof CartConflict) throw error;
+      if (cleared && !updated)
+        throw new Issue(
+          "Swiggy cleared the cart, but adding your items failed. Your Campus items are safe. Swiggy’s cart may now be empty. Check Swiggy, then try Sync and review again.",
+        );
+      if (error instanceof Issue && error.message) {
+        if (updated || cleared)
+          throw new Issue(
+            error.message.replace(/\.?$/, ".") +
+              " Your Campus items are safe.",
+          );
+        throw error;
+      }
+      throw new Issue(
+        cleared || updated
+          ? "Swiggy may have changed your cart before the connection failed. Check Swiggy, then try Sync and review again. Your Campus items are safe."
+          : "Swiggy cart sync did not finish. Your Campus items are safe. Try Sync and review again.",
+      );
+    };
+    const sync = async (needFlush: boolean) => {
+      const previous = await claim();
+      let cleared = false;
+      let updated = false;
+      try {
+        if (needFlush) {
+          const clearedRes = await call("flush_food_cart", {});
+          check(
+            clearedRes?.success !== false &&
+              (clearedRes?.success === true ||
+                clearedRes?.statusCode === 0 ||
+                clearedRes?.statusCode === 200),
+            "Swiggy did not confirm clearing the cart. Check Swiggy before retrying.",
+          );
+          cleared = true;
+        }
+        const result = await call("update_food_cart", {
+          addressId,
+          restaurantId,
+          restaurantName,
+          cartItems,
+        });
+        updated = true;
+        check(
+          !result?.modifier_issue && !result?.data?.modifier_issue,
+          "Swiggy reported a customization problem with an item. Remove it or choose a standard item, then try again.",
+        );
+        // Always read the cart back. A mutation response alone is not proof.
+        const after = await cart();
+        const afterAddr = addressStatus(after, saved, addressId);
+        check(
+          afterAddr.state === "match",
+          afterAddr.state === "unknown"
+            ? "Swiggy updated the cart but did not return a delivery address. Nothing was ordered. Reconnect Swiggy and check again."
+            : "Swiggy updated the cart but kept a different delivery address. Nothing was ordered. Change the delivery address or choose Replace.",
+        );
+        s.bill = await confirmAddress(after);
+        s.phase = "review";
+        return await commit();
+      } catch (error) {
+        return abort(previous, error, cleared, updated);
+      }
+    };
+
+    // Existing cart already matches the room items and the verified address.
+    if (status === "populated" && addr.state === "match" && itemsMatch) {
       try {
         s.bill = await confirmAddress(before);
         s.phase = "review";
-        return commit();
-      } catch (err) {
+        return await commit();
+      } catch (error) {
         if (
-          !(err instanceof Issue) ||
-          !err.message.startsWith("Swiggy cart differs")
+          !(error instanceof Issue) ||
+          !error.message.startsWith("Swiggy cart differs")
         )
-          throw err;
-        if (!replace)
-          throw mismatch(
-            "Swiggy cart differs from your selection. Nothing has been cleared.",
-          );
+          throw error;
       }
     }
-    if (status === "unknown" && !replace)
-      throw mismatch("Swiggy could not confirm an empty cart.");
-    s.phase = "review";
-    delete s.bill;
-    await commit();
-    if (replace) {
-      const cleared = await call("flush_food_cart", {});
-      check(
-        cleared?.success !== false &&
-          (cleared?.success === true ||
-            cleared?.statusCode === 0 ||
-            cleared?.statusCode === 200),
-        "Swiggy did not confirm clearing the cart. Check Swiggy before retrying.",
-      );
+    // Matching items with an unverified or different address: never clear the
+    // cart. Rebind the same selection to the selected saved address instead.
+    if (status === "populated" && itemsMatch && addr.state === "different") {
+      if (!fixAddress)
+        throw mismatch(
+          "Your items match this cart, but Swiggy returned another delivery address. Nothing has been cleared.",
+          "address",
+          true,
+        );
+      return await sync(false);
     }
-    await call("update_food_cart", {
-      addressId,
-      restaurantId,
-      restaurantName,
-      cartItems,
-    });
-    s.bill = await quote();
-    return commit();
+    if (status === "populated" && itemsMatch && addr.state === "unknown") {
+      if (!fixAddress)
+        throw mismatch(
+          "Swiggy did not return a delivery address for this cart. Nothing has been cleared.",
+          "unknown",
+          true,
+        );
+      return await sync(false);
+    }
+    if (status === "empty") {
+      // An empty cart can switch address without clearing any items.
+      return await sync(false);
+    }
+    if (status === "unknown" && !replace)
+      throw mismatch("Swiggy could not confirm an empty cart.", "unknown");
+    if (!replace) {
+      if (status === "populated") {
+        if (addr.state === "different")
+          throw mismatch(
+            "Swiggy returned another address and different items. Nothing has been cleared.",
+            "items",
+          );
+        throw mismatch(
+          "Swiggy cart differs from your selection. Nothing has been cleared.",
+          "items",
+        );
+      }
+      throw mismatch("Swiggy could not confirm this cart. Nothing has been cleared.", "unknown");
+    }
+    // Explicit replacement consent is bound to the inspected cart fingerprint.
+    // Re-read right before clearing to detect changes after the comparison.
+    const fresh = await cart();
+    check(
+      fingerprint(row.id, row.revision, u, fresh) === key,
+      "This cart changed. Check it again before clearing anything.",
+    );
+    return await sync(true);
   }
   check(
     op === "place" &&
@@ -499,6 +714,7 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
     "Prices or payment options changed. Refresh the bill.",
   );
   // Winning the revision claim is required before the non-idempotent call.
+  s.attempt = { id: randomBytes(8).toString("hex"), at: Date.now() };
   s.phase = "sending";
   await commit();
   try {
@@ -507,13 +723,13 @@ export async function run(u: string, b: any, call: ReturnType<typeof session>) {
       paymentMethod: latest.paymentMethod,
     });
     check(
-      order.normalizedStatus === "success" &&
+      order?.normalizedStatus === "success" &&
         order.orderId &&
         order.status !== "PENDING_PAYMENT",
       "Unconfirmed",
     );
     s.phase = "placed";
-    s.order = order.orderId;
+    s.order = String(order.orderId);
   } catch {
     s.phase = "uncertain";
   }

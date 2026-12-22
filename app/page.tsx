@@ -150,6 +150,11 @@ export default function Home() {
     [loading, fetching] = useState(false),
     [sort, sortBy] = useState("Nearest"),
     [boardIssue, boardError] = useState(""),
+    [boardLoading, setBoardLoading] = useState(false),
+    [booting, setBooting] = useState(true),
+    [reconcile, setReconcile] = useState<
+      { id: string; name?: string; status?: string; total?: string; time?: string }[]
+    >(),
     [trackError, trackFail] = useState("");
   const [orders, setOrders] = useState<
       {
@@ -189,7 +194,11 @@ export default function Home() {
   const [conflict, setConflict] = useState<{
     key: string;
     reason: string;
+    kind?: "address" | "items" | "unknown";
+    canSyncAddress?: boolean;
     address?: string;
+    addressUnmapped?: boolean;
+    addressUnknown?: boolean;
     restaurant?: string;
     items: string[];
   }>();
@@ -242,6 +251,8 @@ export default function Home() {
         setPin(undefined);
         setHostel("");
         setBoard([]);
+        setBooting(true);
+        setReconcile(undefined);
         join("");
         version.current++;
         I("");
@@ -301,6 +312,8 @@ export default function Home() {
           ...d.preview,
           key: d.cartConflict,
           reason: d.error,
+          kind: d.kind,
+          canSyncAddress: d.canSyncAddress,
           items: d.preview?.items ?? [],
         });
         S("Check Swiggy cart");
@@ -324,19 +337,30 @@ export default function Home() {
     }
   }
   async function init() {
-    const c = await api("status");
-    C(c.connected);
-    if (c.connected) {
-      const a = await api("addresses");
-      A(a);
-      D(
-        a.find(
-          (v: Address) => v.id === sessionStorage.getItem("address-" + uid),
-        )?.id ||
-          a[0]?.id ||
-          "",
-      );
+    try {
+      const c = await api("status");
+      C(c.connected);
+      if (c.connected) {
+        const a = await api("addresses");
+        A(a);
+        D(
+          a.find(
+            (v: Address) => v.id === sessionStorage.getItem("address-" + uid),
+          )?.id ||
+            a[0]?.id ||
+            "",
+        );
+      }
+    } finally {
+      setBooting(false);
     }
+  }
+  async function checkOrders() {
+    setReconcile(undefined);
+    await task(async () => {
+      const r = await api("reconcile");
+      setReconcile(r.candidates ?? []);
+    });
   }
   useEffect(() => {
     if (!uid || mode === 3) return;
@@ -430,6 +454,7 @@ export default function Home() {
     let active = true;
     const refresh = async () => {
       if (document.hidden) return;
+      if (active) setBoardLoading(true);
       try {
         const r = await api("board", { hostel, pin });
         if (active) {
@@ -438,6 +463,8 @@ export default function Home() {
         }
       } catch {
         if (active) boardError("Unable to refresh hostel carts.");
+      } finally {
+        if (active) setBoardLoading(false);
       }
     };
     setBoard([]);
@@ -713,7 +740,8 @@ export default function Home() {
     editable = room?.phase === "open" && sec > 0;
   const estimated =
     room?.lines.reduce(
-      (n, l) => n + l.qty * room.menu.find((d) => d.id === l.id)!.price,
+      (n, l) =>
+        n + l.qty * (room.menu.find((d) => d.id === l.id)?.price ?? 0),
       0,
     ) || 0;
   const bill = room?.bill;
@@ -858,6 +886,11 @@ export default function Home() {
                   >
                     Connect Swiggy →
                   </button>
+                </div>
+              ) : booting ? (
+                <div className="panel">
+                  <Loading />
+                  <p>Loading your Swiggy addresses…</p>
                 </div>
               ) : (
                 <>
@@ -1020,7 +1053,13 @@ export default function Home() {
                 {pin ? "Change pickup pin" : "Choose on map"}
               </button>
               {boardIssue && <p>{boardIssue}</p>}
-              {pin && hostel.trim().length >= 2 && !board.length && (
+              {pin && hostel.trim().length >= 2 && boardLoading && !board.length && (
+                <p role="status">Looking for open carts…</p>
+              )}
+              {pin &&
+                hostel.trim().length >= 2 &&
+                !boardLoading &&
+                !board.length && (
                 <p>
                   No open carts here yet. Choose a restaurant and start a hostel
                   cart.
@@ -1364,11 +1403,64 @@ export default function Home() {
                     )}
                   </div>
                 </>
-              ) : ["sending", "uncertain"].includes(room.phase) ? (
-                <p>
-                  Awaiting confirmation. Check Swiggy order history before
-                  making another order. Automatic retries are disabled.
+              ) : room.phase === "syncing" ? (
+                <p role="status">
+                  <LoaderCircle className="spin" size={16} /> Syncing with
+                  Swiggy… Refresh in a moment.
                 </p>
+              ) : ["sending", "uncertain"].includes(room.phase) ? (
+                <>
+                  <p>
+                    Order submission is unconfirmed. Check Swiggy order history
+                    before making another order. Automatic retries are disabled.
+                  </p>
+                  {room.host && (
+                    <>
+                      <button disabled={busy} onClick={checkOrders}>
+                        {busy ? "Checking Swiggy orders…" : "Check Swiggy orders"}
+                      </button>
+                      {reconcile && (
+                        <div className="reconcile">
+                          {reconcile.length === 0 ? (
+                            <small>
+                              No recent order matched. Check the Swiggy app
+                              before placing another order.
+                            </small>
+                          ) : (
+                            reconcile.map((o) => (
+                              <div className="orderRecord" key={o.id}>
+                                <div className="row">
+                                  <b>{o.name}</b>
+                                  <b>{o.total}</b>
+                                </div>
+                                <small>
+                                  {o.time} · {o.status}
+                                </small>
+                                <small>Order {o.id}</small>
+                                <button
+                                  disabled={busy}
+                                  onClick={() =>
+                                    task(async () => {
+                                      const r = await api("reconcile", {
+                                        orderId: o.id,
+                                        confirm: true,
+                                      });
+                                      V(r);
+                                      setReconcile(undefined);
+                                      N("Order linked to this room.");
+                                    })
+                                  }
+                                >
+                                  This is my order
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
               ) : room.host ? (
                 <>
                   {bill && (
@@ -1494,6 +1586,12 @@ export default function Home() {
                 Choose the Swiggy address for delivery or browse around a map
                 pin.
               </p>
+              {!addresses.length && (
+                <p>
+                  No saved Swiggy addresses returned. Add one in Swiggy, then
+                  refresh.
+                </p>
+              )}
               {addresses.map((a) => (
                 <button
                   key={a.id}
@@ -1509,9 +1607,21 @@ export default function Home() {
                   {a.id === address && <CheckCircle2 />}
                 </button>
               ))}
-              <button className="primary" onClick={() => S("Pickup point")}>
-                <MapPinned /> Choose on map
-              </button>
+              <div className="sheet-actions">
+                <button
+                  className="text"
+                  disabled={busy}
+                  onClick={() => task(init)}
+                >
+                  {busy ? "Refreshing…" : "Refresh saved addresses"}
+                </button>
+                <button
+                  className="primary"
+                  onClick={() => S("Pickup point")}
+                >
+                  <MapPinned /> Choose on map
+                </button>
+              </div>
             </>
           )}
           {sheet === "Pickup point" && (
@@ -1783,61 +1893,128 @@ export default function Home() {
                   })
                 }
               >
-                Confirm delivery address
+                {busy ? "Confirming address…" : "Confirm delivery address"}
               </button>
             </>
           )}
           {sheet === "Check Swiggy cart" && room?.host && conflict && (
             <>
               <p role="status">{conflict.reason}</p>
-              <section className="cart-compare">
-                <strong>
-                  Current Swiggy cart{" "}
-                  {conflict.restaurant && " · " + conflict.restaurant}
-                </strong>
-                <span>{conflict.address || "Address unavailable"}</span>
-                {conflict.items.length ? (
-                  conflict.items.map((item, i) => <small key={i}>{item}</small>)
-                ) : (
-                  <small>
-                    Items unavailable. Check your cart in Swiggy before
-                    replacing it.
-                  </small>
+              {conflict.kind === "address" && (
+                <p>
+                  Your food selections match. Only the delivery address needs
+                  to be verified at Swiggy.
+                </p>
+              )}
+              <div className="cart-compare-grid">
+                <section className="cart-compare">
+                  <strong>
+                    Current Swiggy cart
+                    {conflict.restaurant && " · " + conflict.restaurant}
+                  </strong>
+                  <span>
+                    {conflict.address ||
+                      (conflict.addressUnmapped
+                        ? "A Swiggy address that is not in your saved list"
+                        : "Swiggy did not return an address for this cart")}
+                  </span>
+                  {conflict.items.length ? (
+                    conflict.items.map((item, i) => <small key={i}>{item}</small>)
+                  ) : (
+                    <small>
+                      Items unavailable. Check your cart in Swiggy before
+                      replacing it.
+                    </small>
+                  )}
+                </section>
+                <section className="cart-compare destination">
+                  <strong>New cart · {room.kitchen}</strong>
+                  <span>{room.address}</span>
+                  {room.lines.map((l) => (
+                    <small key={l.user + l.id}>
+                      {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
+                    </small>
+                  ))}
+                </section>
+              </div>
+              {conflict.kind === "address" ? (
+                <p>
+                  Swiggy holds this cart for another address. Moving the same
+                  items to your selected saved address does not clear them.
+                </p>
+              ) : conflict.kind === "unknown" ? (
+                <p>
+                  Swiggy did not confirm the delivery context. Your Campus cart
+                  is unchanged. Check again, change the address, or reconnect
+                  Swiggy.
+                </p>
+              ) : (
+                <p>
+                  To keep your current Swiggy items, finish that order in Swiggy
+                  first. To use this room’s items, choose the replace option
+                  below.
+                </p>
+              )}
+              <div className="sheet-actions">
+                {conflict.kind === "address" && conflict.canSyncAddress && (
+                  <button
+                    disabled={busy}
+                    className="primary"
+                    onClick={() =>
+                      action("review", {
+                        confirm: true,
+                        addressSync: true,
+                        fingerprint: conflict.key,
+                      })
+                    }
+                  >
+                    {busy ? "Moving cart…" : "Move cart to this address"}
+                  </button>
                 )}
-              </section>
-              <section className="cart-compare destination">
-                <strong>New cart · {room.kitchen}</strong>
-                <span>{room.address}</span>
-                {room.lines.map((l) => (
-                  <small key={l.user + l.id}>
-                    {l.qty} × {room.menu.find((d) => d.id === l.id)?.name}
-                  </small>
-                ))}
-                <button className="text" disabled={busy} onClick={editAddress}>
+                <button
+                  disabled={busy}
+                  className={
+                    conflict.kind === "address" && conflict.canSyncAddress
+                      ? ""
+                      : "primary"
+                  }
+                  onClick={() => action("review", { confirm: true })}
+                >
+                  {busy ? "Checking…" : "Check again"}
+                </button>
+                <button
+                  className="text"
+                  disabled={busy}
+                  onClick={editAddress}
+                >
                   Change delivery address
                 </button>
-              </section>
-              <p>
-                To keep your items, finish that order in Swiggy first. If your
-                cart is already empty, check again.
-              </p>
-              <button
-                disabled={busy}
-                className="primary"
-                onClick={() => action("review", { confirm: true })}
-              >
-                Check again
-              </button>
-              <button
-                disabled={busy}
-                className="text"
-                onClick={() => {
-                  E("");
-                  S("Replace Swiggy cart?");
-                }}
-              >
-                Replace existing items…
-              </button>
+                {!(conflict.kind === "address" && conflict.canSyncAddress) && (
+                  <button
+                    disabled={busy}
+                    className="text"
+                    onClick={() => {
+                      E("");
+                      S("Replace Swiggy cart?");
+                    }}
+                  >
+                    Replace existing items…
+                  </button>
+                )}
+                {conflict.kind === "unknown" && connected && (
+                  <button
+                    disabled={busy}
+                    className="text"
+                    onClick={() =>
+                      task(async () =>
+                        location.assign((await api("connect")).url),
+                      )
+                    }
+                  >
+                    Reconnect Swiggy
+                  </button>
+                )}
+              </div>
             </>
           )}
           {sheet === "Replace Swiggy cart?" && room?.host && conflict && (
@@ -1869,7 +2046,7 @@ export default function Home() {
                   });
                 }}
               >
-                Clear and sync
+                {busy ? "Syncing…" : "Clear and sync"}
               </button>
             </>
           )}
@@ -1890,7 +2067,14 @@ export default function Home() {
                 className="primary"
                 onClick={() => action("review", { confirm: true })}
               >
-                {busy ? "Checking prices…" : "Sync and review"}
+                {busy ? (
+                  <>
+                    <LoaderCircle className="spin" size={18} /> Checking
+                    prices…
+                  </>
+                ) : (
+                  "Sync and review"
+                )}
               </button>
             </>
           )}

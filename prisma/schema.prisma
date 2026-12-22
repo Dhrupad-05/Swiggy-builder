@@ -17,6 +17,8 @@ model CampusRoom {
   state    Json
 
   @@index([members], type: Gin)
+  @@index([closes])
+  @@index([updated])
 }
 
 model CampusSignal {

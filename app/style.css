@@ -1375,3 +1375,38 @@ dialog:has(.campus-map) > .row {
 .cart-compare small {
   color: var(--muted);
 }
+
+/* Conflict comparison and sheet actions */
+.cart-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.cart-compare-grid .cart-compare {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.sheet-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.sheet-actions button {
+  width: 100%;
+  margin: 0;
+}
+dialog {
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reconcile button {
+  margin-top: 8px;
+  min-height: 38px;
+}
+@media (max-width: 540px) {
+  .cart-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}

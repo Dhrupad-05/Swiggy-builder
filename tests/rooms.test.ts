@@ -55,7 +55,7 @@ test(
           case "get_food_cart":
             if (!hasCart) return preflight;
             return {
-              addressId: ambiguous ? quoteId : undefined,
+              addressId: quoteId,
               availablePaymentMethods: ["Cash"],
               data: hasCart
                 ? {
@@ -336,6 +336,169 @@ test(
       assert.equal((await guest({ op: "nearby" })).results.length, 1);
     } finally {
       await db.campusRoom.deleteMany({ where: { id: { in: created } } });
+      await db.$disconnect();
+    }
+  },
+);
+
+test(
+  "matching items at a stale address rebound without clearing; echoed payment address is not proof",
+  { skip: process.env.TEST_ROOMS !== "1" },
+  async () => {
+    assert.equal(new URL(process.env.DATABASE_URL!).hostname, "127.0.0.1");
+    const db = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    });
+    let clears = 0,
+      updates = 0,
+      writes = 0,
+      acceptAddress = true,
+      hideAddress = false;
+    let external: any = {
+      addressId: "deleted-address",
+      restaurant: { id: "k" },
+      items: [
+        { menu_item_id: "i", name: "Renamed meal", quantity: 1, subtotal: 20 },
+      ],
+      pricing: { to_pay: 25, delivery_charge: 5 },
+    };
+    const call = async (name: string, args?: any): Promise<any> => {
+      switch (name) {
+        case "get_addresses":
+          return {
+            addresses: [
+              { id: "a", addressLine: "Gate A" },
+              { id: "b", addressLine: "Gate B" },
+            ],
+          };
+        case "get_restaurant_menu":
+          return {
+            restaurant: { id: "k", name: "kitchen", isOpen: true },
+            categories: [
+              { items: [{ id: "i", name: "meal", price: 20, inStock: 1 }] },
+            ],
+          };
+        case "get_food_cart":
+          return {
+            addressId: hideAddress ? undefined : external.addressId,
+            data: hideAddress ? { ...external, addressId: undefined } : external,
+          };
+        case "get_payment_options":
+          assert.equal(args.addressId, "a");
+          // Echoes the requested address even when the cart did not return one.
+          return {
+            addressId: args.addressId,
+            cod: { available: true, id: "Cash" },
+            allMethods: [],
+          };
+        case "flush_food_cart":
+          clears++;
+          return { success: true };
+        case "update_food_cart":
+          updates++;
+          assert.equal(args.addressId, "a");
+          assert.equal(args.cartItems[0].quantity, 1);
+          if (acceptAddress) external = { ...external, addressId: "a" };
+          return {};
+        case "place_food_order":
+          writes++;
+          return {
+            orderId: "ord-1",
+            normalizedStatus: "success",
+            status: "CONFIRMED",
+          };
+        case "get_food_delivery_status":
+          return {
+            orderId: "ord-1",
+            delivered: true,
+            statusText: "Delivered",
+            pollIntervalSec: 30,
+          };
+        default:
+          throw Error(name);
+      }
+    };
+    const host = (op: string, data: object = {}) =>
+      run("a", { op, ...data }, call) as Promise<any>;
+    let id = "";
+    try {
+      let r = await host("create", {
+        label: "wing",
+        nick: "host",
+        addressId: "a",
+        restaurant: "k",
+        minutes: 10,
+        limit: 0,
+      });
+      id = r.id;
+      r = await host("change", { id, item: "i", qty: 1, revision: r.revision });
+      let fingerprint = "";
+      await assert.rejects(
+        host("review", { id, revision: r.revision, confirm: true }),
+        (e: any) => {
+          assert.equal(e.kind, "address");
+          assert.equal(e.canSyncAddress, true);
+          assert.equal(e.preview.address, undefined);
+          assert.equal(e.preview.addressUnmapped, true);
+          fingerprint = e.fingerprint;
+          return true;
+        },
+      );
+      assert.equal(clears, 0);
+      assert.equal(updates, 0);
+      acceptAddress = false;
+      await assert.rejects(
+        host("review", {
+          id,
+          revision: r.revision,
+          confirm: true,
+          addressSync: true,
+          fingerprint,
+        }),
+        /kept a different delivery address/,
+      );
+      assert.equal(clears, 0);
+      assert.equal(updates, 1);
+      let room = await host("room", { id });
+      assert.equal(room.phase, "open");
+      assert.equal(room.bill, undefined);
+      assert.deepEqual(room.lines, [{ id: "i", user: "a", qty: 1 }]);
+      acceptAddress = true;
+      await assert.rejects(
+        host("review", { id, revision: room.revision, confirm: true }),
+        (e: any) => {
+          fingerprint = e.fingerprint;
+          return e.kind === "address";
+        },
+      );
+      r = await host("review", {
+        id,
+        revision: room.revision,
+        confirm: true,
+        addressSync: true,
+        fingerprint,
+      });
+      assert.equal(r.phase, "review");
+      assert.equal(clears, 0);
+      assert.equal(r.bill.total, 2500);
+      assert.deepEqual(r.bill.shares, { a: 2500 });
+      hideAddress = true;
+      await assert.rejects(
+        host("place", { id, revision: r.revision, confirm: true }),
+        /did not return a delivery address/,
+      );
+      hideAddress = false;
+      assert.equal(writes, 0);
+      const placed = await host("place", {
+        id,
+        revision: r.revision,
+        confirm: true,
+      });
+      assert.equal(placed.phase, "placed");
+      assert.equal(placed.order, "ord-1");
+      assert.equal(writes, 1);
+    } finally {
+      await db.campusRoom.delete({ where: { id } }).catch(() => {});
       await db.$disconnect();
     }
   },
